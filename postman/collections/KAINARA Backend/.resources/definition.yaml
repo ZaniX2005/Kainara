@@ -1,0 +1,13 @@
+$kind: collection
+name: KAINARA Backend
+description: API endpoints for the KAINARA batik recommendation app backend.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:5000'
+  - key: access_token
+    value: ''
+    description: Supabase JWT — paste the token returned by your login endpoint here

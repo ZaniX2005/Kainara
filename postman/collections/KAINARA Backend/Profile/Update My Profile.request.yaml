@@ -1,0 +1,11 @@
+$kind: http-request
+name: Update My Profile
+method: PUT
+url: '{{base_url}}/api/profile/me'
+order: 2000
+body:
+  type: json
+  content: |-
+    {
+      "nama": "nama baru"
+    }
