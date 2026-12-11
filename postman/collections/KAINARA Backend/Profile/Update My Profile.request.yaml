@@ -3,9 +3,24 @@ name: Update My Profile
 method: PUT
 url: '{{base_url}}/api/profile/me'
 order: 2000
+headers:
+  Content-Type: application/json
 body:
   type: json
   content: |-
     {
       "nama": "nama baru"
     }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 200', function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Profile name was updated', function () {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql('success');
+        pm.expect(json.data.nama).to.eql('nama baru');
+      });

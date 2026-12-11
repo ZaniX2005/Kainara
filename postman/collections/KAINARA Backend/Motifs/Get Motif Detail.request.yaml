@@ -1,0 +1,24 @@
+$kind: http-request
+name: 'Get Motif Detail'
+method: GET
+url: '{{base_url}}/api/motifs/:motif_id'
+order: 3000
+pathVariables:
+  - key: motif_id
+    value: '{{motif_id}}'
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 200', function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Response contains the motif', function () {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql('success');
+        pm.expect(json.data).to.be.an('object');
+        pm.expect(String(json.data.id)).to.eql(pm.collectionVariables.get('motif_id'));
+      });

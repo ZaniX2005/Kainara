@@ -1,19 +1,5 @@
+"""Compatibility exports for the canonical Supabase client module."""
 
-import os
-from supabase import create_client
-from dotenv import load_dotenv
+from app.config.supabase_client import create_user_client, supabase
 
-# Membaca konfigurasi .env
-load_dotenv()
-
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-
-# Membuat koneksi ke Supabase
-if not SUPABASE_URL or not SUPABASE_KEY:
-    raise ValueError("Konfigurasi Supabase belum lengkap!")
-
-supabase = create_client(
-    SUPABASE_URL,
-    SUPABASE_KEY
-)
+__all__ = ["create_user_client", "supabase"]

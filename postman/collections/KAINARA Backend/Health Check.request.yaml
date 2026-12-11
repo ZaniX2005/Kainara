@@ -1,0 +1,19 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/health'
+order: 100
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 200', function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Backend is healthy', function () {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql('healthy');
+        pm.expect(json.application).to.eql('KAINARA Backend');
+      });

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily KaiNara API TLS certificate expiry check
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=kainara-cert-expiry.service
+
+[Install]
+WantedBy=timers.target

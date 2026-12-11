@@ -1,0 +1,31 @@
+[Unit]
+Description=KaiNara Flask API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kainara
+Group=kainara
+WorkingDirectory=/opt/kainara/backend
+EnvironmentFile=/etc/kainara/backend.env
+Environment=PORT=8000
+Environment=WEB_CONCURRENCY=2
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/kainara/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 --timeout 60 --access-logfile - --error-logfile - wsgi:app
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

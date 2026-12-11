@@ -1,0 +1,2 @@
+# Optional local training stack; not installed in the Flask production venv.
+tensorflow==2.22.0

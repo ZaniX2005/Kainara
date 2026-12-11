@@ -3,3 +3,17 @@ name: Get My Profile
 method: GET
 url: '{{base_url}}/api/profile/me'
 order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 200', function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Response contains the profile', function () {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql('success');
+        pm.expect(json.data).to.be.an('object');
+        pm.expect(json.data).to.have.property('id');
+      });

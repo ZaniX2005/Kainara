@@ -1,0 +1,14 @@
+.git/
+.env
+.env.*
+!.env.example
+venv/
+__pycache__/
+*.py[cod]
+tests/
+postman/
+.postman/
+*.tflite
+*.h5
+*.pt
+*.zip

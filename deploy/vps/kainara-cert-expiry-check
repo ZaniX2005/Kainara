@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cert=/etc/letsencrypt/live/api.kainara.my.id/fullchain.pem
+if [ ! -r "$cert" ]; then
+  echo "KaiNara API certificate is missing or unreadable" >&2
+  exit 1
+fi
+openssl x509 -enddate -noout -in "$cert"
+if openssl x509 -checkend 2592000 -noout -in "$cert" >/dev/null 2>&1; then
+  echo "KaiNara API TLS certificate has more than 30 days remaining"
+else
+  echo "WARNING: KaiNara API TLS certificate expires within 30 days" >&2
+  exit 1
+fi

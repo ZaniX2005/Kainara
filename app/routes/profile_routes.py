@@ -2,9 +2,8 @@
 from flask import Blueprint, jsonify, request
 from datetime import datetime, timezone
 import logging
-import os
 
-from app.config.supabase_client import supabase
+from app.config.supabase_client import create_user_client
 
 
 # =========================================================
@@ -67,7 +66,10 @@ def get_authenticated_user():
 
     try:
         # Validasi token langsung melalui Supabase Auth
-        response = supabase.auth.get_user(token)
+        # Isolate Auth and PostgREST state to this request. The same verified
+        # JWT is used for profile queries so database RLS remains in effect.
+        request.supabase_client = create_user_client(token)
+        response = request.supabase_client.auth.get_user(token)
 
         user = response.user
 
@@ -75,17 +77,16 @@ def get_authenticated_user():
             logger.warning("Supabase tidak mengembalikan data user")
             return None
 
-        logger.info("Autentikasi pengguna berhasil: %s", user.id)
-
-        # Kembalikan auth PostgREST ke service key agar query DB tidak
-        # terpengaruh oleh auth state yang diubah oleh auth.get_user()
-        supabase.postgrest.auth(os.getenv("SUPABASE_KEY"))
+        logger.info("Autentikasi pengguna berhasil")
 
         return user
 
-    except Exception:
-        # Detail error hanya dicatat di terminal backend
-        logger.exception("Gagal memvalidasi token Supabase")
+    except Exception as error:
+        # Never log the token, provider response body, or exception traceback.
+        logger.warning(
+            "Gagal memvalidasi token Supabase (%s)",
+            type(error).__name__,
+        )
         return None
 
 
@@ -100,7 +101,7 @@ def get_profile_by_user_id(user_id):
     """
 
     response = (
-        supabase.table("profiles")
+        request.supabase_client.table("profiles")
         .select("*")
         .eq("id", user_id)
         .maybe_single()
@@ -143,8 +144,11 @@ def get_my_profile():
             200
         )
 
-    except Exception:
-        logger.exception("Terjadi kesalahan saat mengambil profil")
+    except Exception as error:
+        logger.error(
+            "Terjadi kesalahan saat mengambil profil (%s)",
+            type(error).__name__,
+        )
 
         return error_response(
             "Terjadi kesalahan pada server saat mengambil profil",
@@ -207,7 +211,7 @@ def update_my_profile():
 
         # Memperbarui data di Supabase
         response = (
-            supabase.table("profiles")
+            request.supabase_client.table("profiles")
             .update(update_data)
             .eq("id", user.id)
             .execute()
@@ -225,8 +229,11 @@ def update_my_profile():
             200
         )
 
-    except Exception:
-        logger.exception("Terjadi kesalahan saat memperbarui profil")
+    except Exception as error:
+        logger.error(
+            "Terjadi kesalahan saat memperbarui profil (%s)",
+            type(error).__name__,
+        )
 
         return error_response(
             "Terjadi kesalahan pada server saat memperbarui profil",

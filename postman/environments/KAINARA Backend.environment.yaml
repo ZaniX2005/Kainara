@@ -1,0 +1,26 @@
+name: KAINARA Backend
+values:
+  - key: base_url
+    value: 'http://127.0.0.1:5000'
+    type: default
+  - key: supabase_url
+    value: ''
+    type: default
+  - key: supabase_anon_key
+    value: ''
+    type: secret
+  - key: supabase_secret_key
+    value: ''
+    type: secret
+  - key: test_email
+    value: ''
+    type: default
+  - key: test_password
+    value: ''
+    type: secret
+  - key: access_token
+    value: ''
+    type: secret
+  - key: motif_id
+    value: ''
+    type: default

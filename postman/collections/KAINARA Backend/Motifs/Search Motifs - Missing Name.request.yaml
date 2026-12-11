@@ -1,0 +1,19 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/motifs/search'
+order: 2500
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 400 when name is missing', function () {
+        pm.response.to.have.status(400);
+      });
+
+      pm.test('Error message returned', function () {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql('error');
+        pm.expect(json.message).to.be.a('string').and.not.empty;
+      });

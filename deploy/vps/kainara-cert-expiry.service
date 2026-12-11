@@ -1,0 +1,7 @@
+[Unit]
+Description=Check KaiNara API TLS certificate expiry
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kainara-cert-expiry-check
