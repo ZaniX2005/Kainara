@@ -65,7 +65,7 @@ class AuthStore extends ChangeNotifier {
       final name = user.userMetadata?['nama'];
       final gender = user.userMetadata?['gender'];
       profile.update(
-        name: changed && name is String ? name : null,
+        name: changed && name is String ? name.trim() : null,
         email: user.email ?? '',
         gender: gender is String ? gender : '',
         verified: user.emailConfirmedAt != null,
@@ -155,22 +155,31 @@ class AuthStore extends ChangeNotifier {
 
   Future<void> loadProfile() async {
     final session = _client?.auth.currentSession;
-    if (session == null) return;
+    if (session == null || _savingName) return;
     final profile = ProfileStore.instance;
     final request = ++_profileRequest;
     profile.setLoadError(null);
     try {
-      final data = await _api!.getMyProfile(session.accessToken);
-      if (request != _profileRequest || _savingName) return;
-      final name = data['nama'];
-      if (name is String) profile.update(name: name);
-    } on KainaraApiException catch (error) {
-      if (request == _profileRequest && error.statusCode != 404) {
-        profile.setLoadError('Profil gagal dimuat.');
+      String? savedName;
+      try {
+        final data = await _api!.getMyProfile(session.accessToken);
+        savedName = (data['nama'] as String?)?.trim();
+      } on KainaraApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
       }
+      if (request != _profileRequest || _savingName) return;
+      if (savedName != null && savedName.isNotEmpty) {
+        profile.update(name: savedName);
+        return;
+      }
+
+      // Seed an empty profile only after authentication. An edited name wins.
+      final signupName = session.user.userMetadata?['nama'];
+      if (signupName is! String || signupName.trim().isEmpty) return;
+      await _saveName(session, signupName.trim(), request);
     } catch (_) {
       if (request == _profileRequest) {
-        profile.setLoadError('Profil gagal dimuat.');
+        profile.setLoadError('Profil gagal disinkronkan.');
       }
     }
   }
@@ -181,14 +190,17 @@ class AuthStore extends ChangeNotifier {
     }
     final session = _auth.currentSession;
     if (session == null) throw const AuthException('Silakan masuk kembali.');
+    await _saveName(session, name, ++_profileRequest);
+  }
+
+  Future<void> _saveName(Session session, String name, int request) async {
     _savingName = true;
-    _profileRequest++;
     try {
       final data = await _api!.updateMyProfile(
         accessToken: session.accessToken,
         name: name,
       );
-      if (_userId == session.user.id) {
+      if (request == _profileRequest && _userId == session.user.id) {
         ProfileStore.instance.update(name: data['nama'] as String);
         ProfileStore.instance.setLoadError(null);
       }
