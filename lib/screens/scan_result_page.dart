@@ -8,6 +8,7 @@ import '../models/motif.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/asset_img.dart';
+import '../widgets/outfit_card.dart';
 
 class ScanResultPage extends StatefulWidget {
   final String id;
@@ -608,62 +609,7 @@ class _ScanResultPageState extends State<ScanResultPage> {
                 ? Column(
                     children: [
                       const SizedBox(height: 10),
-                      SizedBox(
-                        height: 124 * s,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          itemCount: outfits.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 10),
-                          itemBuilder: (_, i) {
-                            final o = outfits[i];
-                            return GestureDetector(
-                              onTap: () => context.push('/outfit-pick'),
-                              child: SizedBox(
-                                width: 80 * s,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      AssetImg(
-                                        o.image,
-                                        alignment: Alignment.topCenter,
-                                      ),
-                                      const DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0x00000000),
-                                              Color(0xAA000000),
-                                            ],
-                                            stops: [0.55, 1],
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        left: 6,
-                                        right: 6,
-                                        bottom: 6,
-                                        child: Text(
-                                          o.category.isEmpty
-                                              ? o.name
-                                              : o.category,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppText.sans(8),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                      const OutfitStrip(),
                       const SizedBox(height: 14),
                     ],
                   )

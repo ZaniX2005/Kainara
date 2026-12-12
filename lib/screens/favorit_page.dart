@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/l10n.dart';
-import '../data/dummy_data.dart' show outfits;
+import '../data/outfit_store.dart';
+import '../widgets/outfit_card.dart';
 import '../data/motif_store.dart';
 import '../data/favorites_store.dart';
 import '../theme/app_colors.dart';
@@ -21,6 +22,13 @@ class _FavoritPageState extends State<FavoritPage> {
   String _chip = 'Semua';
   bool _select = false;
   final Set<String> _picked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() => MotifStore.instance.load(refresh: true));
+    Future.microtask(() => OutfitStore.instance.load(refresh: true));
+  }
 
   void _setTab(int i) => setState(() {
     _tab = i;
@@ -177,14 +185,18 @@ class _FavoritPageState extends State<FavoritPage> {
     return Scaffold(
       backgroundColor: AppColors.page,
       body: ListenableBuilder(
-        listenable: Listenable.merge([FavoritesStore.instance, MotifStore.instance]),
+        listenable: Listenable.merge([
+          FavoritesStore.instance,
+          MotifStore.instance,
+          OutfitStore.instance,
+        ]),
         builder: (context, _) {
           final fav = FavoritesStore.instance;
           final allMotifs = MotifStore.instance.items
               .where((m) => fav.isFav('motif:${m.id}'))
               .toList();
-          final allOutfits = outfits
-              .where((o) => fav.isFav('outfit:${o.image}'))
+          final allOutfits = OutfitStore.instance.items
+              .where((o) => fav.isFav(o.favoriteKey))
               .toList();
 
           final labels = _tab == 0
@@ -321,7 +333,7 @@ class _FavoritPageState extends State<FavoritPage> {
                                   crossAxisSpacing: 14,
                                   mainAxisExtent: _tab == 0
                                       ? 170 * s + 108
-                                      : 220 * s + 64,
+                                      : 220 * s + 74,
                                 ),
                             itemBuilder: (context, i) {
                               if (_tab == 0) {
@@ -342,11 +354,13 @@ class _FavoritPageState extends State<FavoritPage> {
                                 );
                               }
                               final o = outfitList[i];
-                              final key = 'outfit:${o.image}';
+                              final key = o.favoriteKey;
                               return _selectable(
                                 key,
                                 ItemCard(
                                   image: o.image,
+                                  imageWidget: OutfitImage(o),
+                                  onTap: () => context.push(o.location),
                                   title: o.name,
                                   description: '',
                                   favKey: key,

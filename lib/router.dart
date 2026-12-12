@@ -32,7 +32,9 @@ final router = GoRouter(
     if ((path == '/otp' || path == '/verified') && state.extra is! OtpFlow) {
       return loggedIn ? '/' : '/login';
     }
-    if (path == '/verified' && !AuthStore.instance.canResetPassword) return '/login';
+    if (path == '/verified' && !AuthStore.instance.canResetPassword) {
+      return '/login';
+    }
     if (!loggedIn && !isAuthPage) return '/login';
     if (loggedIn && isAuthPage) return '/';
     return null;
@@ -45,10 +47,7 @@ final router = GoRouter(
       path: '/otp',
       builder: (_, state) => OtpPage(flow: state.extra as OtpFlow),
     ),
-    GoRoute(
-      path: '/verified',
-      builder: (_, _) => const VerifiedPage(),
-    ),
+    GoRoute(path: '/verified', builder: (_, _) => const VerifiedPage()),
     ShellRoute(
       builder: (context, state, child) =>
           MainShell(location: state.uri.path, child: child),
@@ -74,13 +73,18 @@ final router = GoRouter(
         ),
         GoRoute(
           path: '/outfit-pick',
-          builder: (_, _) => const OutfitPickPage(),
+          builder: (_, state) =>
+              OutfitPickPage(id: state.uri.queryParameters['id']),
         ),
         GoRoute(
           path: '/share-outfit',
           builder: (_, _) => const ShareOutfitPage(),
         ),
-        GoRoute(path: '/outfit', builder: (_, _) => const OutfitPage()),
+        GoRoute(
+          path: '/outfit',
+          builder: (_, state) =>
+              OutfitPage(motifId: state.uri.queryParameters['motif']),
+        ),
         GoRoute(path: '/favorit', builder: (_, _) => const FavoritPage()),
         GoRoute(path: '/scan', builder: (_, _) => const ScanPage()),
         GoRoute(path: '/riwayat', builder: (_, _) => const RiwayatPage()),

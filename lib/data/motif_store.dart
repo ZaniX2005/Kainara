@@ -25,10 +25,15 @@ class MotifStore extends ChangeNotifier {
     notifyListeners();
     try {
       final data = await _api.getMotifs();
-      items = List.unmodifiable(data.map(Motif.fromApi));
+      items = List.unmodifiable(
+        data.where((row) => row['is_published'] != false).map(Motif.fromApi),
+      );
+      if (kDebugMode) debugPrint('KaiNara catalog motifs=${items.length}');
       _loaded = true;
     } catch (_) {
       failed = true;
+      items = const [];
+      _loaded = false;
     } finally {
       loading = false;
       notifyListeners();

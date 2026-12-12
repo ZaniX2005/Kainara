@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+
+import '../data/outfit_store.dart';
 import '../models/motif.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -25,7 +28,7 @@ class OutfitCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AssetImg(outfit.image),
+          OutfitImage(outfit),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -43,10 +46,7 @@ class OutfitCard extends StatelessWidget {
           Positioned(
             top: 10,
             right: 10,
-            child: HeartButton(
-              favKey: 'outfit:${outfit.image}',
-              size: 30,
-            ),
+            child: HeartButton(favKey: outfit.favoriteKey, size: 30),
           ),
         ],
       ),
@@ -61,7 +61,7 @@ class OutfitCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            AssetImg(outfit.image),
+            OutfitImage(outfit),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -79,10 +79,7 @@ class OutfitCard extends StatelessWidget {
             Positioned(
               top: 6,
               right: 6,
-              child: HeartButton(
-                favKey: 'outfit:${outfit.image}',
-                size: 26,
-              ),
+              child: HeartButton(favKey: outfit.favoriteKey, size: 26),
             ),
           ],
         ),
@@ -126,7 +123,7 @@ class OutfitCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  outfit.motifName,
+                  outfit.category,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.sans(11, color: const Color(0xFF7A5C57)),
@@ -138,4 +135,91 @@ class OutfitCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class OutfitImage extends StatelessWidget {
+  const OutfitImage(this.outfit, {super.key});
+  final Outfit outfit;
+
+  @override
+  Widget build(BuildContext context) {
+    if (outfit.image.isNotEmpty) return AssetImg(outfit.image);
+    return const ColoredBox(
+      color: Color(0xFFF5E6D5),
+      child: Center(
+        child: Icon(Icons.checkroom, color: AppColors.maroon, size: 38),
+      ),
+    );
+  }
+}
+
+class OutfitStrip extends StatefulWidget {
+  const OutfitStrip({super.key, this.excludeId, this.motifId, this.store});
+  final String? excludeId, motifId;
+  final OutfitStore? store;
+
+  @override
+  State<OutfitStrip> createState() => _OutfitStripState();
+}
+
+class _OutfitStripState extends State<OutfitStrip> {
+  OutfitStore get store => widget.store ?? OutfitStore.instance;
+  @override
+  void initState() {
+    super.initState();
+    final source = store;
+    final refresh = widget.motifId != null;
+    Future.microtask(() => source.load(refresh: refresh));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      if (store.loading) return const LinearProgressIndicator();
+      if (store.failed) {
+        return TextButton(
+          onPressed: () => store.load(refresh: true),
+          child: const Text('Gagal memuat outfit. Coba lagi'),
+        );
+      }
+      final outfits = store
+          .forMotif(widget.motifId)
+          .where((o) => o.id != widget.excludeId)
+          .toList();
+      if (outfits.isEmpty) {
+        return const Center(child: Text('Belum ada rekomendasi outfit.'));
+      }
+      return SizedBox(
+        height: 165,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: outfits.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final o = outfits[i];
+            return GestureDetector(
+              onTap: () => context.push(o.location),
+              child: SizedBox(
+                width: 128,
+                child: Column(
+                  children: [
+                    Expanded(child: OutfitCard(outfit: o, showText: false)),
+                    const SizedBox(height: 4),
+                    Text(
+                      o.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.sans(12, color: AppColors.dark),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
 }

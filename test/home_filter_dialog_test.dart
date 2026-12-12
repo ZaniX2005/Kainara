@@ -33,6 +33,8 @@ void main() {
                   selectedOutfits = await showOutfitFilterDialog(
                     tester.element(find.byType(Scaffold)),
                     initial: const OutfitFilter(),
+                    categories: const ['Adat', 'Formal'],
+                    colors: const ['Emas'],
                   );
                 },
                 child: const Text('Open outfit filter'),
@@ -55,17 +57,14 @@ void main() {
     await tester.tap(find.text('Open outfit filter'));
     await tester.pumpAndSettle();
     expect(find.text('Filter Rekomendasi Outfit'), findsOneWidget);
-    expect(find.text('Jenis Pakaian'), findsOneWidget);
-    expect(find.text('Gender'), findsOneWidget);
-    expect(find.text('Acara / Style'), findsOneWidget);
-    await tester.tap(find.text('Dress'));
-    await tester.tap(find.text('Wanita'));
-    await tester.tap(find.text('Semi-Formal'));
+    expect(find.text('Kategori'), findsOneWidget);
+    expect(find.text('Warna utama'), findsOneWidget);
+    await tester.tap(find.text('Adat'));
+    await tester.tap(find.text('Emas'));
     await tester.tap(find.text('Terapkan'));
     await tester.pumpAndSettle();
-    expect(selectedOutfits?.types, contains('Dress'));
-    expect(selectedOutfits?.genders, contains('Wanita'));
-    expect(selectedOutfits?.styles, contains('Semi-Formal'));
+    expect(selectedOutfits?.types, contains('Adat'));
+    expect(selectedOutfits?.colors, contains('Emas'));
     expect(tester.takeException(), isNull);
   });
 }

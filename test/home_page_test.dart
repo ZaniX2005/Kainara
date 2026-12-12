@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kainara/data/motif_store.dart';
+import 'package:kainara/data/outfit_store.dart';
 import 'package:kainara/screens/home_page.dart';
 import 'package:kainara/services/kainara_api.dart';
 import 'package:kainara/widgets/slanted_tabs.dart';
@@ -27,6 +28,18 @@ void main() {
       }),
     );
     final store = MotifStore(api);
+    final outfits = OutfitStore(
+      () async => [
+        {
+          'id': 'admin',
+          'nama': 'Busana Tapis',
+          'kategori': 'formal',
+          'is_published': true,
+        },
+        {'id': 'draft', 'nama': 'Belum terbit', 'is_published': false},
+      ],
+    );
+    addTearDown(outfits.dispose);
     addTearDown(api.close);
     addTearDown(store.dispose);
 
@@ -36,7 +49,11 @@ void main() {
         GoogleFonts.poppins(fontWeight: FontWeight.w700),
       ]),
     );
-    await tester.pumpWidget(MaterialApp(home: HomePage(motifStore: store)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(motifStore: store, outfitStore: outfits),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
@@ -76,7 +93,9 @@ void main() {
 
     await tester.tap(find.text('Rekomendasi Outfit'));
     await tester.pumpAndSettle();
-    expect(find.text('Dress'), findsOneWidget);
+    expect(find.text('Busana Tapis'), findsOneWidget);
+    expect(find.text('Formal'), findsOneWidget);
+    expect(find.text('Belum terbit'), findsNothing);
 
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());

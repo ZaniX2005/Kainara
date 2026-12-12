@@ -27,7 +27,7 @@ class MainShell extends StatelessWidget {
       body: child,
       bottomNavigationBar: (location.startsWith('/catalog') ||
               location.startsWith('/scan') ||
-              location.startsWith('/outfit-pick') ||
+              location.startsWith('/outfit') ||
               location.startsWith('/share-outfit') ||
               location.startsWith('/pengaturan'))
           ? null

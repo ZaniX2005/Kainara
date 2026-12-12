@@ -70,21 +70,52 @@ class Motif {
 }
 
 class Outfit {
+  final String id;
   final String name;
-  final String motifName;
   final String image;
-  final String category; // Outer, Blazer, dll
+  final String category;
   final String description;
-  final String gender;
-  final String style;
+  final String color;
+  final Set<String> motifIds;
+
+  String get favoriteKey => 'outfit:$id';
+  String get location =>
+      Uri(path: '/outfit-pick', queryParameters: {'id': id}).toString();
 
   const Outfit({
-    this.name = 'Nama Outfit',
-    this.motifName = '',
-    required this.image,
+    required this.id,
+    required this.name,
+    this.image = '',
     this.category = '',
     this.description = '',
-    this.gender = 'Unisex',
-    this.style = 'Kasual',
+    this.color = '',
+    this.motifIds = const {},
   });
+
+  factory Outfit.fromApi(Map<String, dynamic> row) {
+    String text(String key) => (row[key] as String?)?.trim() ?? '';
+    final id = text('id');
+    final name = text('nama');
+    if (id.isEmpty || name.isEmpty) {
+      throw const FormatException('Outfit perlu ID dan nama.');
+    }
+    final category = text('kategori');
+    final url = Uri.tryParse(text('gambar_url'));
+    return Outfit(
+      id: id,
+      name: name,
+      description: text('deskripsi'),
+      color: text('warna_utama'),
+      motifIds: {
+        for (final link in row['outfit_motif'] as List? ?? const [])
+          if (link['motif_id'] is String) link['motif_id'] as String,
+      },
+      category: category.isEmpty
+          ? ''
+          : category[0].toUpperCase() + category.substring(1),
+      image: url != null && url.scheme == 'https' && url.host.isNotEmpty
+          ? url.toString()
+          : '',
+    );
+  }
 }

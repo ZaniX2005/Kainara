@@ -15,6 +15,7 @@ class ItemCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// true = area gambar dikosongkan (slot gambar), tanpa memuat aset.
+  final Widget? imageWidget;
   final bool placeholder;
   final String placeholderLabel;
 
@@ -27,6 +28,7 @@ class ItemCard extends StatelessWidget {
     this.imageHeight = 190,
     this.montserrat = false,
     this.onTap,
+    this.imageWidget,
     this.placeholder = false,
     this.placeholderLabel = 'Gambar',
   });
@@ -74,7 +76,7 @@ class ItemCard extends StatelessWidget {
                     if (placeholder)
                       _ImageSlot(label: placeholderLabel)
                     else ...[
-                      AssetImg(image, alignment: Alignment.topCenter),
+                      imageWidget ?? AssetImg(image, alignment: Alignment.topCenter),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(

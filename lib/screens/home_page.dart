@@ -7,7 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../data/l10n.dart';
 import '../widgets/region_filter_dialog.dart';
-import '../data/dummy_data.dart' show outfits;
+import '../data/outfit_store.dart';
+import '../widgets/outfit_card.dart';
 import '../data/motif_store.dart';
 import '../models/motif.dart';
 import '../theme/app_colors.dart';
@@ -16,9 +17,10 @@ import '../widgets/item_card.dart';
 import '../widgets/slanted_tabs.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.motifStore});
+  const HomePage({super.key, this.motifStore, this.outfitStore});
 
   final MotifStore? motifStore;
+  final OutfitStore? outfitStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -61,23 +63,37 @@ class _HomePageState extends State<HomePage> {
   Timer? _timer;
   final Set<String> _motifSel = {};
   final Set<String> _outfitSel = {};
-  final Set<String> _outfitGenderSel = {};
-  final Set<String> _outfitStyleSel = {};
+  final Set<String> _colorSel = {};
   int _tab = 1; // 0 = Rekomendasi Outfit, 1 = Motif Tapis
   int _raw = _loopStart;
   int _page = 0;
+
+  OutfitStore get _outfitStore => widget.outfitStore ?? OutfitStore.instance;
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      _motifStore.load(refresh: true),
+      _outfitStore.load(refresh: true),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _motifSel.retainAll(_motifStore.regions);
+      _outfitSel.retainAll(_outfitStore.categories);
+      _colorSel.retainAll(_outfitStore.colors);
+    });
+  }
 
   MotifStore get _motifStore => widget.motifStore ?? MotifStore.instance;
 
   List<String> get _chips => _tab == 1
       ? ['Semua', ..._motifStore.regions.take(2)]
-      : ['Semua', 'Outer', 'Blazer'];
+      : ['Semua', ..._outfitStore.categories.take(2)];
   Set<String> get _sel => _tab == 1 ? _motifSel : _outfitSel;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(_motifStore.load);
+    Future.microtask(_refresh);
     _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!_pc.hasClients) return;
       _pc.nextPage(
@@ -101,8 +117,7 @@ class _HomePageState extends State<HomePage> {
       if (label == 'Semua') {
         sel.clear();
         if (_tab == 0) {
-          _outfitGenderSel.clear();
-          _outfitStyleSel.clear();
+          _colorSel.clear();
         }
       } else if (!sel.remove(label)) {
         sel.add(label);
@@ -112,7 +127,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _motifStore,
+    listenable: Listenable.merge([_motifStore, _outfitStore]),
     builder: (context, _) => _buildHome(context),
   );
 
@@ -127,45 +142,58 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       backgroundColor: AppColors.page,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            primary: false,
-            pinned: true,
-            automaticallyImplyLeading: false,
-            systemOverlayStyle: const SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness: Brightness.light,
-              statusBarBrightness: Brightness.dark,
-            ),
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            toolbarHeight: toolbarH,
-            collapsedHeight: toolbarH,
-            expandedHeight: totalH,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(tabsH),
-              child: SlantedTabs(
-                selected: _tab,
-                onChanged: (i) => setState(() => _tab = i),
-                height: tabsH,
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverAppBar(
+              primary: false,
+              pinned: true,
+              automaticallyImplyLeading: false,
+              systemOverlayStyle: const SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark,
+              ),
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              toolbarHeight: toolbarH,
+              collapsedHeight: toolbarH,
+              expandedHeight: totalH,
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(tabsH),
+                child: SlantedTabs(
+                  selected: _tab,
+                  onChanged: (i) {
+                    if (i == _tab) return;
+                    setState(() {
+                      _tab = i;
+                      _search.clear();
+                    });
+                    _refresh();
+                  },
+                  height: tabsH,
+                ),
+              ),
+              flexibleSpace: LayoutBuilder(
+                builder: (context, c) {
+                  final t =
+                      ((totalH - c.maxHeight) / (totalH - (toolbarH + tabsH)))
+                          .clamp(0.0, 1.0);
+                  return _hero(t, s, topInset, totalH, tabsH);
+                },
               ),
             ),
-            flexibleSpace: LayoutBuilder(
-              builder: (context, c) {
-                final t =
-                    ((totalH - c.maxHeight) / (totalH - (toolbarH + tabsH)))
-                        .clamp(0.0, 1.0);
-                return _hero(t, s, topInset, totalH, tabsH);
-              },
+            SliverToBoxAdapter(child: _chipRow()),
+            _tab == 1 ? _motifGrid(s) : _outfitGrid(s),
+            SliverToBoxAdapter(
+              child: SizedBox(height: 120 + mq.padding.bottom),
             ),
-          ),
-          SliverToBoxAdapter(child: _chipRow()),
-          _tab == 1 ? _motifGrid(s) : _outfitGrid(s),
-          SliverToBoxAdapter(child: SizedBox(height: 120 + mq.padding.bottom)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -432,7 +460,25 @@ class _HomePageState extends State<HomePage> {
         style: AppText.sans(13, color: AppColors.dark),
         decoration: InputDecoration(
           isDense: true,
-          hintText: tr('Cari nama motif, asal daerah...'),
+          hintText: _tab == 1
+              ? tr('Cari nama motif, asal daerah...')
+              : 'Cari outfit, kategori, warna...',
+          suffixIcon: IconButton(
+            tooltip: _tab == 1 ? 'Katalog Motif Tapis' : 'Semua outfit',
+            icon: const Icon(
+              Icons.grid_view_rounded,
+              size: 18,
+              color: AppColors.maroon,
+            ),
+            onPressed: () => context.push(
+              _tab == 1
+                  ? Uri(
+                      path: '/catalog',
+                      queryParameters: {'q': _search.text.trim()},
+                    ).toString()
+                  : '/outfit',
+            ),
+          ),
           hintStyle: AppText.sans(12, color: Colors.black45),
           prefixIcon: const Icon(Icons.search, size: 20, color: Colors.black45),
           prefixIconConstraints: const BoxConstraints(
@@ -532,6 +578,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                   child: Text(
                     tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppText.serif(15, weight: FontWeight.w700),
                   ),
                 ),
@@ -567,7 +615,7 @@ class _HomePageState extends State<HomePage> {
         crossAxisCount: 2,
         mainAxisSpacing: 18,
         crossAxisSpacing: 12,
-        mainAxisExtent: 258 * s,
+        mainAxisExtent: 190 * s + 74,
       );
 
   Widget _empty(String text) => SliverToBoxAdapter(
@@ -582,14 +630,18 @@ class _HomePageState extends State<HomePage> {
   Widget _motifGrid(double s) {
     final store = _motifStore;
     if (store.loading) {
-      return const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()));
+      return const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
     if (store.failed) {
       return SliverToBoxAdapter(
-        child: Center(child: TextButton(
-          onPressed: () => store.load(refresh: true),
-          child: const Text('Gagal memuat motif. Coba lagi'),
-        )),
+        child: Center(
+          child: TextButton(
+            onPressed: () => store.load(refresh: true),
+            child: const Text('Gagal memuat motif. Coba lagi'),
+          ),
+        ),
       );
     }
     final list = _filteredMotifs;
@@ -614,6 +666,21 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _outfitGrid(double s) {
+    if (_outfitStore.loading) {
+      return const SliverToBoxAdapter(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_outfitStore.failed) {
+      return SliverToBoxAdapter(
+        child: Center(
+          child: TextButton(
+            onPressed: _refresh,
+            child: const Text('Gagal memuat outfit. Coba lagi'),
+          ),
+        ),
+      );
+    }
     final list = _filteredOutfits;
     if (list.isEmpty) return _empty('Outfit tidak ditemukan');
     return SliverPadding(
@@ -624,12 +691,12 @@ class _HomePageState extends State<HomePage> {
           final o = list[i];
           return ItemCard(
             image: o.image,
-            title: o.name == 'Nama Outfit' ? o.category : o.name,
+            title: o.name,
+            imageWidget: OutfitImage(o),
             description: o.description,
-            favKey: 'outfit:${o.image}',
+            favKey: o.favoriteKey,
             imageHeight: 190 * s,
-            montserrat: true,
-            onTap: () => context.push('/outfit-pick'),
+            onTap: () => context.push(o.location),
           );
         }, childCount: list.length),
       ),
@@ -650,15 +717,14 @@ class _HomePageState extends State<HomePage> {
 
   List<Outfit> get _filteredOutfits {
     final q = _search.text.trim().toLowerCase();
-    return outfits.where((o) {
-      final text = '${o.name} ${o.category} ${o.description}'.toLowerCase();
+    return _outfitStore.items.where((o) {
+      final text = '${o.name} ${o.category} ${o.color} ${o.description}'
+          .toLowerCase();
       final okQ = q.isEmpty || text.contains(q);
       final okType = _outfitSel.isEmpty || _outfitSel.contains(o.category);
-      final okGender =
-          _outfitGenderSel.isEmpty || _outfitGenderSel.contains(o.gender);
-      final okStyle =
-          _outfitStyleSel.isEmpty || _outfitStyleSel.contains(o.style);
-      return okQ && okType && okGender && okStyle;
+      return okQ &&
+          okType &&
+          (_colorSel.isEmpty || _colorSel.contains(o.color));
     }).toList();
   }
 
@@ -666,7 +732,11 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openFilterSheet() async {
     if (_tab == 1) {
-      final result = await showRegionFilterDialog(context, selected: _motifSel, regions: _motifStore.regions);
+      final result = await showRegionFilterDialog(
+        context,
+        selected: _motifSel,
+        regions: _motifStore.regions,
+      );
       if (result == null) return;
       setState(() {
         _motifSel
@@ -678,23 +748,18 @@ class _HomePageState extends State<HomePage> {
 
     final result = await showOutfitFilterDialog(
       context,
-      initial: OutfitFilter(
-        types: _outfitSel,
-        genders: _outfitGenderSel,
-        styles: _outfitStyleSel,
-      ),
+      categories: _outfitStore.categories,
+      colors: _outfitStore.colors,
+      initial: OutfitFilter(types: _outfitSel, colors: _colorSel),
     );
-    if (result == null) return;
+    if (!mounted || result == null) return;
     setState(() {
       _outfitSel
         ..clear()
         ..addAll(result.types);
-      _outfitGenderSel
+      _colorSel
         ..clear()
-        ..addAll(result.genders);
-      _outfitStyleSel
-        ..clear()
-        ..addAll(result.styles);
+        ..addAll(result.colors);
     });
   }
 }

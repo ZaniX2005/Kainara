@@ -1,8 +1,41 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:kainara/data/outfit_store.dart';
+import 'package:kainara/widgets/outfit_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kainara/screens/outfit_pick_page.dart';
 
 void main() {
+  testWidgets('Detail motif hanya menampilkan pasangan terbit pilihan admin', (
+    tester,
+  ) async {
+    final store = OutfitStore(
+      () async => [
+        for (final id in ['a', 'b', 'draft'])
+          {
+            'id': id,
+            'nama': 'Outfit $id',
+            'is_published': id != 'draft',
+            'outfit_motif': [
+              {'motif_id': id == 'b' ? 'lain' : 'pilihan'},
+            ],
+          },
+      ],
+    );
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OutfitStrip(motifId: 'pilihan', store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Outfit a'), findsOneWidget);
+    expect(find.text('Outfit b'), findsNothing);
+    expect(find.text('Outfit draft'), findsNothing);
+    expect(find.byIcon(Icons.checkroom), findsOneWidget);
+  });
+
   testWidgets('outfit utama menampilkan rekomendasi dan favorit dapat diubah', (
     tester,
   ) async {
@@ -11,12 +44,29 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: OutfitPickPage()));
+    final store = OutfitStore(
+      () async => [
+        {'id': 'other', 'nama': 'Kebaya', 'is_published': true},
+        {
+          'id': 'selected',
+          'nama': 'Busana adat',
+          'kategori': 'adat',
+          'warna_utama': 'Emas',
+          'deskripsi': 'Deskripsi admin',
+          'is_published': true,
+        },
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OutfitPickPage(id: 'selected', store: store),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Outfit Utama'), findsOneWidget);
-    expect(find.text('Baju Tapis Wanita'), findsOneWidget);
-    expect(find.text('Mix & match'), findsOneWidget);
+    expect(find.text('Deskripsi admin'), findsOneWidget);
+    expect(find.text('Busana adat'), findsOneWidget);
+    expect(find.text('Emas'), findsOneWidget);
     expect(find.text('Rekomendasi outfit lain'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -30,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Share ke'), findsOneWidget);
-    expect(find.text('Salin Link'), findsOneWidget);
+    expect(find.text('Salin teks'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -19,20 +19,10 @@ const kRegions = [
   'Tulang Bawang Barat',
 ];
 
-const _outfitTypes = ['Outer', 'Blazer', 'Kemeja', 'Dress'];
-const _genderOptions = ['Wanita', 'Pria', 'Unisex'];
-const _styleOptions = ['Semi-Formal', 'Kasual'];
-
 class OutfitFilter {
   final Set<String> types;
-  final Set<String> genders;
-  final Set<String> styles;
-
-  const OutfitFilter({
-    this.types = const {},
-    this.genders = const {},
-    this.styles = const {},
-  });
+  final Set<String> colors;
+  const OutfitFilter({this.types = const {}, this.colors = const {}});
 }
 
 Future<Set<String>?> showRegionFilterDialog(
@@ -49,10 +39,16 @@ Future<Set<String>?> showRegionFilterDialog(
 Future<OutfitFilter?> showOutfitFilterDialog(
   BuildContext context, {
   required OutfitFilter initial,
+  required List<String> categories,
+  required List<String> colors,
 }) {
   return showDialog<OutfitFilter>(
     context: context,
-    builder: (_) => _OutfitFilterDialog(initial: initial),
+    builder: (_) => _OutfitFilterDialog(
+      initial: initial,
+      categories: categories,
+      colors: colors,
+    ),
   );
 }
 
@@ -175,7 +171,12 @@ class _RegionFilterDialogState extends State<_RegionFilterDialog> {
 
 class _OutfitFilterDialog extends StatefulWidget {
   final OutfitFilter initial;
-  const _OutfitFilterDialog({required this.initial});
+  final List<String> categories, colors;
+  const _OutfitFilterDialog({
+    required this.initial,
+    required this.categories,
+    required this.colors,
+  });
 
   @override
   State<_OutfitFilterDialog> createState() => _OutfitFilterDialogState();
@@ -183,8 +184,7 @@ class _OutfitFilterDialog extends StatefulWidget {
 
 class _OutfitFilterDialogState extends State<_OutfitFilterDialog> {
   late final Set<String> _types = {...widget.initial.types};
-  late final Set<String> _selectedGenders = {...widget.initial.genders};
-  late final Set<String> _selectedStyles = {...widget.initial.styles};
+  late final Set<String> _colors = {...widget.initial.colors};
 
   Widget _section(String title, List<String> options, Set<String> selected) {
     return Column(
@@ -226,7 +226,7 @@ class _OutfitFilterDialogState extends State<_OutfitFilterDialog> {
       backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -241,21 +241,15 @@ class _OutfitFilterDialogState extends State<_OutfitFilterDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            _section('Jenis Pakaian', _outfitTypes, _types),
+            _section('Kategori', widget.categories, _types),
             const SizedBox(height: 14),
-            _section('Gender', _genderOptions, _selectedGenders),
-            const SizedBox(height: 14),
-            _section('Acara / Style', _styleOptions, _selectedStyles),
+            _section('Warna utama', widget.colors, _colors),
             const SizedBox(height: 16),
             _filterActions(
               context,
               () => Navigator.pop(
                 context,
-                OutfitFilter(
-                  types: {..._types},
-                  genders: {..._selectedGenders},
-                  styles: {..._selectedStyles},
-                ),
+                OutfitFilter(types: {..._types}, colors: {..._colors}),
               ),
             ),
           ],
