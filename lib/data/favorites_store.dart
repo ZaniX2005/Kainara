@@ -8,6 +8,11 @@ class FavoritesStore extends ChangeNotifier {
 
   bool isFav(String key) => _keys.contains(key);
 
+  void clear() {
+    _keys.clear();
+    notifyListeners();
+  }
+
   void toggle(String key) {
     if (!_keys.remove(key)) _keys.add(key);
     notifyListeners();

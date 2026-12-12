@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
-import '../data/dummy_data.dart';
+
+import '../data/motif_store.dart';
 import '../models/motif.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -18,12 +19,36 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> {
-  static const _filters = ['Semua', 'Pepadun', 'Pesisir', 'Way Kanan'];
-  static const _heights = [220.0, 107.0, 220.0, 105.0, 220.0, 107.0, 220.0, 105.0];
+  List<String> get _filters => ['Semua', ...MotifStore.instance.regions];
+  static const _heights = [
+    220.0,
+    107.0,
+    220.0,
+    105.0,
+    220.0,
+    107.0,
+    220.0,
+    105.0,
+  ];
 
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialQuery);
-  int _selected = 0;
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialQuery,
+  );
+  String? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(MotifStore.instance.load);
+  }
+
+  @override
+  void didUpdateWidget(covariant CatalogPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialQuery != widget.initialQuery) {
+      _controller.text = widget.initialQuery;
+    }
+  }
 
   @override
   void dispose() {
@@ -33,11 +58,12 @@ class _CatalogPageState extends State<CatalogPage> {
 
   List<Motif> get _results {
     final q = _controller.text.trim().toLowerCase();
-    final f = _filters[_selected].toLowerCase();
-    return motifs.where((m) {
-      final text = '${m.name} ${m.subtitle} ${m.region} ${m.origin}'.toLowerCase();
+    final filter = _selected;
+    return MotifStore.instance.items.where((m) {
+      final text = '${m.name} ${m.subtitle} ${m.region} ${m.origin}'
+          .toLowerCase();
       final okQuery = q.isEmpty || text.contains(q);
-      final okFilter = _selected == 0 || text.contains(f);
+      final okFilter = filter == null || m.region == filter;
       return okQuery && okFilter;
     }).toList();
   }
@@ -47,7 +73,8 @@ class _CatalogPageState extends State<CatalogPage> {
       context: context,
       backgroundColor: AppColors.maroonDeep,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -57,11 +84,11 @@ class _CatalogPageState extends State<CatalogPage> {
             for (var i = 0; i < _filters.length; i++)
               ListTile(
                 title: Text(_filters[i], style: AppText.sans(14)),
-                trailing: i == _selected
+                trailing: _filters[i] == (_selected ?? 'Semua')
                     ? const Icon(Icons.check, color: AppColors.gold)
                     : null,
                 onTap: () {
-                  setState(() => _selected = i);
+                  setState(() => _selected = i == 0 ? null : _filters[i]);
                   Navigator.pop(sheetContext);
                 },
               ),
@@ -73,9 +100,15 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: MotifStore.instance,
+    builder: (context, _) => _buildCatalog(context),
+  );
+
+  Widget _buildCatalog(BuildContext context) {
     final s = MediaQuery.of(context).size.width / 390;
-    final featured = motifs.first;
+    final store = MotifStore.instance;
+    final featured = store.items.where((m) => m.isPopular).firstOrNull;
     final results = _results;
 
     return Scaffold(
@@ -92,58 +125,73 @@ class _CatalogPageState extends State<CatalogPage> {
                       children: [
                         RoundIconButton(
                           icon: Icons.chevron_left,
-                          onTap: () =>
-                              context.canPop() ? context.pop() : context.go('/'),
+                          onTap: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/'),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text('Motif Tapis Populer saat ini',
-                              style: AppText.serif(18)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Stack(
-                      children: [
-                        MotifCard(
-                          motif: featured,
-                          height: 185 * s,
-                          showHeart: false,
-                          titleSize: 26,
-                          subtitleSize: 13,
-                          onTap: () => context.push('/motif/${featured.id}'),
-                        ),
-                        Positioned(
-                          top: 12,
-                          right: 12,
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFC9A04A),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: const BoxDecoration(
-                                      color: AppColors.maroon, shape: BoxShape.circle),
-                                  child: const Icon(Icons.local_fire_department,
-                                      size: 12, color: AppColors.gold),
-                                ),
-                                const SizedBox(width: 5),
-                                Text('Populer',
-                                    style: AppText.sans(10,
-                                        color: AppColors.dark,
-                                        weight: FontWeight.w600)),
-                              ],
-                            ),
+                          child: Text(
+                            featured == null
+                                ? 'Katalog Motif Tapis'
+                                : 'Motif Tapis Populer saat ini',
+                            style: AppText.serif(18),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    if (featured != null)
+                      Stack(
+                        children: [
+                          MotifCard(
+                            motif: featured,
+                            height: 185 * s,
+                            showHeart: false,
+                            titleSize: 26,
+                            subtitleSize: 13,
+                            onTap: () => context.push('/motif/${featured.id}'),
+                          ),
+                          Positioned(
+                            top: 12,
+                            right: 12,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFC9A04A),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.maroon,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.local_fire_department,
+                                      size: 12,
+                                      color: AppColors.gold,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Populer',
+                                    style: AppText.sans(
+                                      10,
+                                      color: AppColors.dark,
+                                      weight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 16),
                     SearchBarRow(
                       filterOnMaroon: false,
@@ -152,42 +200,72 @@ class _CatalogPageState extends State<CatalogPage> {
                       onFilterTap: _openFilterSheet,
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        for (var i = 0; i < _filters.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 12),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() => _selected = i),
-                              child: Container(
-                                height: 28,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: i == _selected ? AppColors.gold : Colors.white,
-                                  borderRadius: BorderRadius.circular(14),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _filters.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 12),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: GestureDetector(
+                                onTap: () => setState(
+                                  () => _selected = i == 0 ? null : _filters[i],
                                 ),
-                                child: Text(_filters[i],
-                                    style: AppText.sans(11,
-                                        color: AppColors.dark,
-                                        weight: FontWeight.w500)),
+                                child: Container(
+                                  height: 28,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: _filters[i] == (_selected ?? 'Semua')
+                                        ? AppColors.gold
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    _filters[i],
+                                    style: AppText.sans(
+                                      11,
+                                      color: AppColors.dark,
+                                      weight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
-            if (results.isEmpty)
+            if (store.loading)
+              const SliverToBoxAdapter(
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (store.failed)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: TextButton(
+                    onPressed: () => store.load(refresh: true),
+                    child: const Text('Gagal memuat motif. Coba lagi'),
+                  ),
+                ),
+              )
+            else if (results.isEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(32),
                   child: Center(
-                    child: Text('Motif tidak ditemukan',
-                        style: AppText.sans(13, color: Colors.white70)),
+                    child: Text(
+                      'Motif tidak ditemukan',
+                      style: AppText.sans(13, color: Colors.white70),
+                    ),
                   ),
                 ),
               )

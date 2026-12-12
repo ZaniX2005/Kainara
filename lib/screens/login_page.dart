@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../data/auth_store.dart';
 import '../widgets/auth_kit.dart';
@@ -18,7 +19,9 @@ class _LoginPageState extends State<LoginPage> {
 
   bool _emptyEmail = false;
   bool _invalidEmail = false;
-  bool _wrongPass = false;
+  String? _loginError;
+
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -28,45 +31,59 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _clearErrors() {
-    if (_emptyEmail || _invalidEmail || _wrongPass) {
+    if (_emptyEmail || _invalidEmail || _loginError != null) {
       setState(() {
         _emptyEmail = false;
         _invalidEmail = false;
-        _wrongPass = false;
+        _loginError = null;
       });
     }
   }
 
-  void _submit() {
-    final e = _email.text.trim();
-    final p = _pass.text;
-
-    if (e.isEmpty) {
-      setState(() {
-        _emptyEmail = true;
-        _invalidEmail = false;
-        _wrongPass = false;
-      });
-      return;
-    }
-    if (!AuthStore.validEmail(e) || !AuthStore.instance.emailExists(e)) {
-      setState(() {
-        _emptyEmail = false;
-        _invalidEmail = true;
-        _wrongPass = false;
-      });
-      return;
-    }
-    final res = AuthStore.instance.login(e, p);
-    if (res == AuthResult.ok) {
-      if (mounted) context.go('/');
-      return;
-    }
+  Future<void> _submit() async {
+    if (_busy) return;
+    final email = _email.text.trim();
     setState(() {
-      _emptyEmail = false;
-      _invalidEmail = res == AuthResult.emailNotFound;
-      _wrongPass = res == AuthResult.wrongPassword;
+      _emptyEmail = email.isEmpty;
+      _invalidEmail = email.isNotEmpty && !AuthStore.validEmail(email);
+      _loginError = _pass.text.isEmpty ? 'Masukkan password Anda.' : null;
     });
+    if (_emptyEmail || _invalidEmail || _loginError != null) return;
+    _busy = true;
+    try {
+      await AuthStore.instance.login(email, _pass.text);
+      if (mounted) context.go('/');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loginError = AuthStore.errorMessage(error));
+      if (error is AuthException && error.code == 'email_not_confirmed') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Email Anda belum terverifikasi.'),
+            action: SnackBarAction(
+              label: 'Kirim OTP',
+              onPressed: () => _resend(email),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _resend(String email) async {
+    if (!mounted || _busy) return;
+    final flow = OtpFlow(purpose: OtpPurpose.register, email: email);
+    _busy = true;
+    try {
+      await AuthStore.instance.resend(flow);
+      if (mounted) context.push('/otp', extra: flow);
+    } catch (error) {
+      if (mounted) setState(() => _loginError = AuthStore.errorMessage(error));
+    } finally {
+      _busy = false;
+    }
   }
 
   @override
@@ -99,12 +116,15 @@ class _LoginPageState extends State<LoginPage> {
             top: 455 * s,
             width: 22 * s,
             height: 22 * s,
-            child: Image.asset('assets/images/icon_error.png',
-                fit: BoxFit.fill, filterQuality: FilterQuality.high),
+            child: Image.asset(
+              'assets/images/icon_error.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+            ),
           ),
           authError(
             s,
-            'Email yang Anda masukkan tidak terdaftar atau tidak valid',
+            'Email yang Anda masukkan tidak valid',
             488.5,
             left: 29,
             width: 286,
@@ -130,27 +150,24 @@ class _LoginPageState extends State<LoginPage> {
             onTap: () => setState(() => _hide = !_hide),
           ),
         ),
-        if (_wrongPass) ...[
+        if (_loginError != null) ...[
           Positioned(
             left: 29 * s,
             top: 566 * s,
             width: 22 * s,
             height: 22 * s,
-            child: Image.asset('assets/images/icon_error.png',
-                fit: BoxFit.fill, filterQuality: FilterQuality.high),
+            child: Image.asset(
+              'assets/images/icon_error.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+            ),
           ),
-          authError(
-            s,
-            'Password yang Anda masukkan salah. Silakan coba lagi.',
-            565.5,
-            left: 63,
-            width: 288,
-          ),
+          authError(s, _loginError!, 565.5, left: 63, width: 288),
         ],
         authForgotLink(
           s,
-          top: _wrongPass ? 598.5 : 573.5,
-          right: _wrongPass ? 45 : 55,
+          top: _loginError != null ? 598.5 : 573.5,
+          right: _loginError != null ? 45 : 55,
           onTap: () => context.push('/forgot'),
         ),
         AuthFooter(

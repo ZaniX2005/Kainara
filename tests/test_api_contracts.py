@@ -41,15 +41,14 @@ class FakeProfileQuery:
     def maybe_single(self):
         return self
 
-    def update(self, data):
+    def upsert(self, data, *, on_conflict):
+        assert on_conflict == "id"
         self.update_data = data
         return self
 
     def execute(self):
-        if self.profile is None:
-            return SimpleNamespace(data=None)
         if self.update_data is not None:
-            return SimpleNamespace(data=[{**self.profile, **self.update_data}])
+            return SimpleNamespace(data=[{**(self.profile or {}), **self.update_data}])
         return SimpleNamespace(data=self.profile)
 
 
@@ -773,6 +772,18 @@ class ApiContractTests(unittest.TestCase):
                 headers={"Authorization": "Bearer test-access-token"},
             )
         self.assertEqual(response.status_code, 400)
+
+    def test_profile_update_creates_missing_profile_for_verified_user(self):
+        fake_client = FakeUserClient(profile=None)
+        with patch("app.routes.profile_routes.create_user_client", return_value=fake_client):
+            response = self.client.put(
+                "/api/profile/me",
+                headers={"Authorization": "Bearer test-access-token"},
+                json={"id": "another-user", "nama": "Nara Baru"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"]["id"], "user-123")
+        self.assertEqual(response.get_json()["data"]["nama"], "Nara Baru")
 
     def test_profile_update_returns_updated_profile(self):
         fake_client = FakeUserClient()

@@ -14,6 +14,14 @@ import '../widgets/settings_kit.dart';
 class PengaturanPage extends StatelessWidget {
   const PengaturanPage({super.key});
 
+  Future<void> _signOut(BuildContext context) async {
+    try {
+      await AuthStore.instance.logout();
+    } catch (error) {
+      if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SettingsScaffold(
@@ -48,7 +56,7 @@ class PengaturanPage extends StatelessWidget {
                 title: tr('Ganti Akun'),
                 onTap: () async {
                   final switchAccount = await switchAccountDialog(context);
-                  if (switchAccount) AuthStore.instance.logout();
+                  if (switchAccount && context.mounted) await _signOut(context);
                 },
               ),
               SettingsTile(
@@ -57,7 +65,7 @@ class PengaturanPage extends StatelessWidget {
                 danger: true,
                 onTap: () async {
                   final ok = await logoutDialog(context);
-                  if (ok) AuthStore.instance.logout();
+                  if (ok && context.mounted) await _signOut(context);
                 },
               ),
             ],
@@ -612,58 +620,40 @@ class PasswordEmailPage extends StatelessWidget {
                         hint: tr('nama@email.com'),
                       );
                       if (v == null) return;
-                      final result = AuthStore.instance.updateEmail(v);
-                      if (!context.mounted) return;
-                      final message = switch (result) {
-                        AccountUpdateResult.ok => tr('Email diperbarui.'),
-                        AccountUpdateResult.invalidEmail => tr(
-                          'Masukkan alamat email yang valid.',
-                        ),
-                        AccountUpdateResult.emailAlreadyExists => tr(
-                          'Email sudah digunakan.',
-                        ),
-                        AccountUpdateResult.accountNotFound => tr(
-                          'Akun demo tidak ditemukan.',
-                        ),
-                        AccountUpdateResult.weakPassword => null,
-                      };
-                      if (message != null) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(message)));
+                      if (!AuthStore.validEmail(v)) {
+                        if (context.mounted) _accountMessage(context, 'Masukkan alamat email yang valid.');
+                        return;
+                      }
+                      try {
+                        await AuthStore.instance.updateEmail(v);
+                        if (context.mounted) _accountMessage(context, 'Periksa email untuk konfirmasi perubahan.');
+                      } catch (error) {
+                        if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
                       }
                     },
                   ),
                   SettingsTile(
                     icon: Icons.lock_outline,
                     title: tr('Password'),
-                    subtitle: p.maskedPassword,
+                    subtitle: '••••••••',
                     onTap: () async {
                       final v = await promptText(
                         context,
                         title: tr('Password baru'),
-                        hint: tr('Minimal 6 karakter'),
+                        hint: 'Minimal 6 karakter dan mengandung angka',
                         obscure: true,
                       );
                       if (v == null) return;
-                      final result = AuthStore.instance.updatePassword(v);
-                      if (!context.mounted) return;
-                      final message = switch (result) {
-                        AccountUpdateResult.ok => tr('Password diperbarui'),
-                        AccountUpdateResult.weakPassword => tr(
-                          'Password harus minimal 6 karakter.',
-                        ),
-                        AccountUpdateResult.accountNotFound => tr(
-                          'Akun demo tidak ditemukan.',
-                        ),
-                        AccountUpdateResult.emailAlreadyExists => tr(
-                          'Email sudah terdaftar.',
-                        ),
-                        AccountUpdateResult.invalidEmail => tr(
-                          'Masukkan alamat email yang valid.',
-                        ),
-                      };
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(message)));
+                      if (!AuthStore.validPassword(v)) {
+                        if (context.mounted) _accountMessage(context, 'Password minimal 6 karakter dan mengandung angka.');
+                        return;
+                      }
+                      try {
+                        await AuthStore.instance.updatePassword(v);
+                        if (context.mounted) _accountMessage(context, 'Password diperbarui.');
+                      } catch (error) {
+                        if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
+                      }
                     },
                   ),
                 ],
@@ -820,4 +810,9 @@ class _PerangkatPageState extends State<PerangkatPage> {
       ),
     );
   }
+}
+
+
+void _accountMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(message))));
 }

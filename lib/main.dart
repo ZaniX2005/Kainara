@@ -1,13 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'data/auth_store.dart';
+import 'services/supabase_config.dart';
 
 import 'data/l10n.dart';
 import 'router.dart';
-import 'theme/app_theme.dart'; 
+import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  if (isSupabaseConfigured) {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      anonKey: supabasePublishableKey,
+    );
+    AuthStore.instance = AuthStore(client: Supabase.instance.client);
+  }
   runApp(const KainaraApp());
 }
 
@@ -28,4 +39,3 @@ class KainaraApp extends StatelessWidget {
     );
   }
 }
- 

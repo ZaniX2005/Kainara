@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,8 +8,7 @@ import '../widgets/auth_kit.dart';
 import '../widgets/settings_kit.dart' show promptText;
 
 class VerifiedPage extends StatefulWidget {
-  final OtpFlow flow;
-  const VerifiedPage({super.key, required this.flow});
+  const VerifiedPage({super.key});
 
   @override
   State<VerifiedPage> createState() => _VerifiedPageState();
@@ -28,23 +29,37 @@ class _VerifiedPageState extends State<VerifiedPage> {
   Future<void> _finish() async {
     if (_busy) return;
     _busy = true;
-    final f = widget.flow;
-    if (f.purpose == OtpPurpose.register) {
-      AuthStore.instance.register(f.name, f.email, f.password);
-      if (mounted) context.go('/');
-    } else {
-      final pw = await promptText(context,
-          title: 'Password baru', hint: 'Lebih dari 6 karakter', obscure: true);
-      if (pw != null && pw.length > 6) {
-        AuthStore.instance.resetPassword(f.email, pw);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Password berhasil diganti')));
-        }
+    try {
+      final password = await promptText(
+        context,
+        title: 'Password baru',
+        hint: 'Minimal 6 karakter dan mengandung angka',
+        obscure: true,
+      );
+      if (!mounted || password == null) return;
+      if (!AuthStore.validPassword(password)) {
+        _message('Password minimal 6 karakter dan mengandung angka.');
+        return;
       }
-      if (mounted) context.go('/login');
+      await AuthStore.instance.resetPassword(password);
+      if (!mounted) return;
+      _message('Password berhasil diganti.');
+      context.go('/login');
+    } catch (error) {
+      if (mounted) _message(AuthStore.errorMessage(error));
+    } finally {
+      _busy = false;
     }
-    _busy = false;
+  }
+
+  void _message(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  @override
+  void dispose() {
+    unawaited(AuthStore.instance.cancelPasswordReset());
+    super.dispose();
   }
 
   @override
@@ -77,6 +92,7 @@ class _VerifiedPageState extends State<VerifiedPage> {
         AuthFooter(
           s: s,
           loginLink: false,
+          buttonLabel: 'Atur password baru',
           onButton: _finish,
           onSwitch: () => context.go('/login'),
           onGoogle: () => authSocialMessage(context, 'Google'),

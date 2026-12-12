@@ -478,13 +478,6 @@ Future<bool> switchAccountDialog(BuildContext context) async {
                         active: true,
                         onTap: () => Navigator.pop(dialogContext, false),
                       ),
-                      const SizedBox(height: 12),
-                      _AccountChoice(
-                        name: 'Yanto Mulyanto',
-                        email: 'Yanto.Mulyanto236@example.com',
-                        active: false,
-                        onTap: () => Navigator.pop(dialogContext, true),
-                      ),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,

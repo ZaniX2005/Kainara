@@ -61,10 +61,16 @@ Future<void> _capture(
   await tester.pump(settle);
   await _precache(tester);
   await tester.pump(const Duration(milliseconds: 80));
-  await expectLater(
-    find.byType(MaterialApp),
-    matchesGoldenFile('goldens/$name.png'),
-  );
+  try {
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+  } finally {
+    if (find.byType(OtpPage).evaluate().isNotEmpty) {
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  }
 }
 
 void main() {
@@ -205,7 +211,7 @@ void main() {
       'Danielle21@gmail.com',
     );
     await tester.enterText(find.byType(TextField).at(2), '12345');
-    await tester.tap(find.text('Masuk Akun'));
+    await tester.tap(find.text('Daftar'));
     await tester.pump();
     await _capture(tester, 'register_13_short');
   });
@@ -218,7 +224,7 @@ void main() {
   testWidgets('forgot error', (tester) async {
     await _setup(tester, const ForgotPage());
     await tester.enterText(find.byType(TextField).first, 'kainara@gmail.com');
-    await tester.tap(find.text('Masuk Akun'));
+    await tester.tap(find.text('Kirim kode'));
     await tester.pump();
     await _capture(tester, 'forgot_05_error');
   });
@@ -241,7 +247,7 @@ void main() {
   testWidgets('otp full', (tester) async {
     final flow = OtpFlow(purpose: OtpPurpose.register, email: 'a@b.com');
     await _setup(tester, OtpPage(flow: flow));
-    await tester.enterText(find.byType(TextField), '48292');
+    await tester.enterText(find.byType(TextField), '482921');
     await tester.pump(const Duration(milliseconds: 100));
     await _capture(tester, 'otp_08_full');
   });
@@ -249,9 +255,9 @@ void main() {
   testWidgets('otp wrong', (tester) async {
     final flow = OtpFlow(purpose: OtpPurpose.register, email: 'a@b.com');
     await _setup(tester, OtpPage(flow: flow));
-    await tester.enterText(find.byType(TextField), '48291');
+    await tester.enterText(find.byType(TextField), '482910');
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Masuk Akun'));
+    await tester.tap(find.text('Verifikasi kode'));
     await tester.pump();
     await _capture(tester, 'otp_09_wrong');
   });
@@ -265,8 +271,7 @@ void main() {
   });
 
   testWidgets('verified', (tester) async {
-    final flow = OtpFlow(purpose: OtpPurpose.register, email: 'a@b.com');
-    await _setup(tester, VerifiedPage(flow: flow));
+    await _setup(tester, const VerifiedPage());
     await _capture(
       tester,
       'otp_10_verified',

@@ -11,6 +11,7 @@ import 'supabase_config.dart';
 class KainaraApi {
   KainaraApi({http.Client? client}) : _client = client ?? http.Client();
 
+  static final instance = KainaraApi();
   final http.Client _client;
 
   Uri _uri(String path, [Map<String, String>? query]) {
@@ -57,8 +58,7 @@ class KainaraApi {
     String path, {
     Map<String, String>? query,
     String? accessToken,
-  }) =>
-      _request('GET', path, query: query, accessToken: accessToken);
+  }) => _request('GET', path, query: query, accessToken: accessToken);
 
   Future<Map<String, dynamic>> _request(
     String method,
@@ -76,26 +76,31 @@ class KainaraApi {
     final uri = _uri(path, query);
     final http.Response response;
     if (method == 'GET') {
-      response = await _client.get(uri, headers: headers);
+      response = await _client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
     } else if (method == 'PUT') {
-      response = await _client.put(
-          uri,
-          headers: headers,
-          body: jsonEncode(payload),
-        );
+      response = await _client
+          .put(uri, headers: headers, body: jsonEncode(payload))
+          .timeout(const Duration(seconds: 15));
     } else {
       throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
     }
 
-    final decoded = _decode(response.body);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = decoded['message'];
+      String? message;
+      try {
+        final value = _decode(utf8.decode(response.bodyBytes))['message'];
+        if (value is String) message = value;
+      } on FormatException {
+        // Reverse proxies can respond with HTML during an outage.
+      }
       throw KainaraApiException(
         response.statusCode,
-        message is String ? message : 'Permintaan ke server gagal',
+        message ?? 'Permintaan ke server gagal',
       );
     }
-    return decoded;
+    return _decode(utf8.decode(response.bodyBytes));
   }
 
   Map<String, dynamic> _decode(String source) {
@@ -112,7 +117,7 @@ class KainaraApi {
 
   List<Map<String, dynamic>> _asMapList(dynamic value) {
     if (value is List) {
-      return value.whereType<Map<String, dynamic>>().toList(growable: false);
+      return value.map(_asMap).toList(growable: false);
     }
     throw const FormatException('Data server tidak sesuai format daftar');
   }

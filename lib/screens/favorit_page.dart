@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/l10n.dart';
-import '../data/dummy_data.dart';
+import '../data/dummy_data.dart' show outfits;
+import '../data/motif_store.dart';
 import '../data/favorites_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -176,10 +177,10 @@ class _FavoritPageState extends State<FavoritPage> {
     return Scaffold(
       backgroundColor: AppColors.page,
       body: ListenableBuilder(
-        listenable: FavoritesStore.instance,
+        listenable: Listenable.merge([FavoritesStore.instance, MotifStore.instance]),
         builder: (context, _) {
           final fav = FavoritesStore.instance;
-          final allMotifs = motifs
+          final allMotifs = MotifStore.instance.items
               .where((m) => fav.isFav('motif:${m.id}'))
               .toList();
           final allOutfits = outfits

@@ -78,7 +78,8 @@ class ProfilPage extends StatelessWidget {
 
   Future<void> _pickGender(BuildContext context) async {
     final p = ProfileStore.instance;
-    var selected = p.gender;
+    var selected = p.gender.isEmpty ? _genders.first : p.gender;
+    var savingGender = false;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog.fullscreen(
@@ -182,9 +183,18 @@ class ProfilPage extends StatelessWidget {
                             width: double.infinity,
                             height: 48,
                             child: FilledButton(
-                              onPressed: () {
-                                p.update(gender: selected);
-                                Navigator.pop(dialogContext);
+                              onPressed: savingGender ? null : () async {
+                                setDialogState(() => savingGender = true);
+                                try {
+                                  await AuthStore.instance.updateGender(selected);
+                                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                                } catch (error) {
+                                  if (!dialogContext.mounted) return;
+                                  setDialogState(() => savingGender = false);
+                                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                    SnackBar(content: Text(AuthStore.errorMessage(error))),
+                                  );
+                                }
                               },
                               style: FilledButton.styleFrom(
                                 backgroundColor: const Color(0xFF00B33C),
@@ -413,6 +423,11 @@ class ProfilPage extends StatelessWidget {
           return ListView(
             padding: EdgeInsets.only(bottom: 120 + mq.padding.bottom),
             children: [
+              if (p.loadError != null)
+                TextButton(
+                  onPressed: AuthStore.instance.loadProfile,
+                  child: Text('${p.loadError} Coba lagi'),
+                ),
               // Header maroon melengkung + avatar
               Container(
                 width: double.infinity,
@@ -512,7 +527,7 @@ class ProfilPage extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  tr(p.gender),
+                                  tr(p.gender.isEmpty ? 'Pilih gender' : p.gender),
                                   style: AppText.sans(
                                     11,
                                     color: AppColors.maroon,
@@ -544,7 +559,7 @@ class ProfilPage extends StatelessWidget {
                     _field(
                       Icons.person_outline,
                       Text(
-                        p.name,
+                        p.name.isEmpty ? 'Profil' : p.name,
                         style: AppText.sans(
                           14,
                           color: AppColors.maroon,
@@ -661,16 +676,24 @@ class _EditNamaProfilPageState extends State<EditNamaProfilPage> {
 
   void _refresh() => setState(() {});
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
     final value = _controller.text.trim();
-    if (value.isEmpty) return;
-    if (!AuthStore.instance.updateName(value)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(tr('Akun demo tidak ditemukan.'))));
-      return;
+    if (value.isEmpty || _saving) return;
+    _saving = true;
+    try {
+      await AuthStore.instance.updateName(value);
+      if (mounted) Navigator.of(context).maybePop();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthStore.errorMessage(error))),
+        );
+      }
+    } finally {
+      _saving = false;
     }
-    Navigator.of(context).pop();
   }
 
   @override

@@ -29,6 +29,10 @@ final router = GoRouter(
     final path = state.uri.path;
     const authPaths = ['/login', '/register', '/forgot', '/otp', '/verified'];
     final isAuthPage = authPaths.contains(path);
+    if ((path == '/otp' || path == '/verified') && state.extra is! OtpFlow) {
+      return loggedIn ? '/' : '/login';
+    }
+    if (path == '/verified' && !AuthStore.instance.canResetPassword) return '/login';
     if (!loggedIn && !isAuthPage) return '/login';
     if (loggedIn && isAuthPage) return '/';
     return null;
@@ -43,7 +47,7 @@ final router = GoRouter(
     ),
     GoRoute(
       path: '/verified',
-      builder: (_, state) => VerifiedPage(flow: state.extra as OtpFlow),
+      builder: (_, _) => const VerifiedPage(),
     ),
     ShellRoute(
       builder: (context, state, child) =>

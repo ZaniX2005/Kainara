@@ -2,16 +2,34 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../data/dummy_data.dart';
+import '../data/dummy_data.dart' show outfits;
+import '../models/motif.dart';
+import '../services/kainara_api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/asset_img.dart';
 import '../widgets/collapsible_row.dart';
 import '../widgets/outfit_card.dart';
 
-class MotifDetailPage extends StatelessWidget {
+class MotifDetailPage extends StatefulWidget {
   final String id;
   const MotifDetailPage({super.key, required this.id});
+
+  @override
+  State<MotifDetailPage> createState() => _MotifDetailPageState();
+}
+
+class _MotifDetailPageState extends State<MotifDetailPage> {
+  late Future<Motif> _motif = _load();
+
+  Future<Motif> _load() async =>
+      Motif.fromApi(await KainaraApi.instance.getMotif(widget.id));
+
+  @override
+  void didUpdateWidget(covariant MotifDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id != widget.id) _motif = _load();
+  }
 
   Widget _roundBtn(
     IconData icon,
@@ -42,13 +60,45 @@ class MotifDetailPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<Motif>(
+    future: _motif,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.done &&
+          snapshot.hasData) {
+        return _buildDetail(context, snapshot.data!);
+      }
+      final error = snapshot.error;
+      final notFound = error is KainaraApiException && error.statusCode == 404;
+      return Scaffold(
+        backgroundColor: AppColors.page,
+        appBar: AppBar(
+          leading: BackButton(
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/');
+              }
+            },
+          ),
+        ),
+        body: Center(
+          child: snapshot.connectionState != ConnectionState.done
+              ? const CircularProgressIndicator()
+              : notFound
+              ? const Text('Motif tidak ditemukan.')
+              : TextButton(
+                  onPressed: () => setState(() => _motif = _load()),
+                  child: const Text('Gagal memuat detail motif. Coba lagi'),
+                ),
+        ),
+      );
+    },
+  );
+
+  Widget _buildDetail(BuildContext context, Motif motif) {
     final mq = MediaQuery.of(context);
     final s = mq.size.width / 390;
-    final motif = motifs.firstWhere(
-      (m) => m.id == id,
-      orElse: () => motifs.first,
-    );
     final body = AppText.sans(
       12,
       color: const Color(0xFF3A3A3A),
@@ -191,39 +241,41 @@ class MotifDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            CollapsibleRow(
-              title: 'Penggunaan',
-              child: Text(motif.usage, style: body),
-            ),
-            CollapsibleRow(
-              title: 'Perawatan',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Perawatan tapis ${motif.name.toLowerCase()} bisa diringkas seperti ini:',
-                    style: body,
-                  ),
-                  const SizedBox(height: 4),
-                  for (final c in motif.care)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8, bottom: 2),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('•  ', style: body),
-                          Expanded(child: Text(c, style: body)),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Dengan cara ini, tapis tetap awet dan indah.',
-                    style: body,
-                  ),
-                ],
+            if (motif.usage.isNotEmpty)
+              CollapsibleRow(
+                title: 'Penggunaan',
+                child: Text(motif.usage, style: body),
               ),
-            ),
+            if (motif.care.isNotEmpty)
+              CollapsibleRow(
+                title: 'Perawatan',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Perawatan tapis ${motif.name.toLowerCase()} bisa diringkas seperti ini:',
+                      style: body,
+                    ),
+                    const SizedBox(height: 4),
+                    for (final c in motif.care)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, bottom: 2),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('•  ', style: body),
+                            Expanded(child: Text(c, style: body)),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Dengan cara ini, tapis tetap awet dan indah.',
+                      style: body,
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

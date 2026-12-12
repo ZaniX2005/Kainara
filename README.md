@@ -35,6 +35,31 @@ TLS at a trusted reverse proxy.
 Use `gunicorn wsgi:app` for Gunicorn. The root `app.py` name conflicts with the
 `app/` Python package, so `gunicorn app:app` does not target the Flask instance.
 
+## Flutter integration
+
+Use the same Supabase project as the Flask backend. Run from the repository root
+with a project URL and a publishable key. Keep privileged keys on the server.
+
+```powershell
+flutter pub get
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY --dart-define=KAINARA_API_BASE_URL=https://api.kainara.my.id
+```
+
+- Enable email confirmations. Use `{{ .Token }}` in both the **Confirm signup**
+  and **Reset password** email templates, and set the email OTP length to six.
+  Configure custom SMTP to deliver outside the Supabase project team.
+- Sign-up stores the submitted name in Supabase Auth metadata. The profile screen
+  loads the database name through Flask and displays the sign-up name when a
+  database row is missing. Saving the name upserts the profile for the verified
+  user. The `profiles.id` column must be unique, with SELECT, INSERT, and UPDATE
+  allowed for the owner under RLS. Review the actual schema and policies before
+  deploying the profile route.
+- To verify on Android, register with a test address, enter the emailed OTP,
+  sign out and sign in again, request a recovery OTP, and confirm the new
+  password works. Reopen the app and confirm the edited profile name persists.
+  Compare the homepage, catalog, and detail with `GET /api/motifs` and
+  `GET /api/motifs/<id>` on the configured backend.
+
 ## Tests
 
 The checked-in tests use Python's standard `unittest` runner:

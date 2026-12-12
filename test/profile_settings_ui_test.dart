@@ -8,15 +8,8 @@ import 'package:kainara/screens/settings_pages.dart';
 
 void main() {
   setUp(() {
+    AuthStore.instance = _ProfileAuth();
     const email = 'profile-settings-ui@kainara.test';
-    if (!AuthStore.instance.emailExists(email)) {
-      AuthStore.instance.register(
-        'Dewi Indah Permata Sari',
-        email,
-        'profile-test-password',
-      );
-    }
-    AuthStore.instance.updateName('Dewi Indah Permata Sari');
     ProfileStore.instance.update(
       email: email,
       name: 'Dewi Indah Permata Sari',
@@ -126,7 +119,6 @@ void main() {
     await tester.tap(find.text('Ganti Akun'));
     await tester.pumpAndSettle();
     expect(find.text('Pilih akun yang ingin Anda gunakan.'), findsOneWidget);
-    expect(find.text('Yanto Mulyanto'), findsOneWidget);
     expect(find.text('Tambahkan akun lain'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tapAt(const Offset(10, 10));
@@ -163,4 +155,17 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+}
+
+
+class _ProfileAuth implements AuthStore {
+  @override
+  Future<void> updateName(String name) async => ProfileStore.instance.update(name: name);
+
+  @override
+  Future<void> updateGender(String gender) async =>
+      ProfileStore.instance.update(gender: gender);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

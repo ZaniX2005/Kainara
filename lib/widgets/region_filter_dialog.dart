@@ -38,10 +38,11 @@ class OutfitFilter {
 Future<Set<String>?> showRegionFilterDialog(
   BuildContext context, {
   required Set<String> selected,
+  List<String> regions = kRegions,
 }) {
   return showDialog<Set<String>>(
     context: context,
-    builder: (_) => _RegionFilterDialog(initial: selected),
+    builder: (_) => _RegionFilterDialog(initial: selected, regions: regions),
   );
 }
 
@@ -109,7 +110,8 @@ Widget _filterActions(BuildContext context, VoidCallback onApply) {
 
 class _RegionFilterDialog extends StatefulWidget {
   final Set<String> initial;
-  const _RegionFilterDialog({required this.initial});
+  final List<String> regions;
+  const _RegionFilterDialog({required this.initial, required this.regions});
 
   @override
   State<_RegionFilterDialog> createState() => _RegionFilterDialogState();
@@ -150,7 +152,7 @@ class _RegionFilterDialogState extends State<_RegionFilterDialog> {
                       _selected.isEmpty,
                       () => setState(_selected.clear),
                     ),
-                    for (final region in kRegions)
+                    for (final region in widget.regions)
                       _filterChip(region, _selected.contains(region), () {
                         setState(() {
                           if (!_selected.remove(region)) {

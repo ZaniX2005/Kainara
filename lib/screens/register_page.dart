@@ -23,6 +23,8 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _passShort = false;
   bool _passEmpty = false;
 
+  bool _busy = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -43,7 +45,8 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     final name = _name.text.trim();
     final email = _email.text.trim();
     final pass = _pass.text;
@@ -53,30 +56,35 @@ class _RegisterPageState extends State<RegisterPage> {
       _emailEmpty = email.isEmpty;
       _emailBad = email.isNotEmpty && !AuthStore.validEmail(email);
       _passEmpty = pass.isEmpty;
-      _passShort = pass.isNotEmpty && pass.length <= 6;
+      _passShort = pass.isNotEmpty && !AuthStore.validPassword(pass);
     });
 
-    final hasError = _nameEmpty ||
-        _emailEmpty ||
-        _emailBad ||
-        _passEmpty ||
-        _passShort;
+    final hasError =
+        _nameEmpty || _emailEmpty || _emailBad || _passEmpty || _passShort;
     if (hasError) return;
 
-    if (AuthStore.instance.emailExists(email)) {
-      setState(() => _emailBad = true);
-      return;
+    _busy = true;
+    try {
+      final needsOtp = await AuthStore.instance.register(name, email, pass);
+      if (!mounted) return;
+      _pass.clear();
+      if (needsOtp) {
+        context.push(
+          '/otp',
+          extra: OtpFlow(purpose: OtpPurpose.register, email: email),
+        );
+      } else {
+        context.go('/');
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AuthStore.errorMessage(error))));
+      }
+    } finally {
+      _busy = false;
     }
-
-    final flow = OtpFlow(
-      purpose: OtpPurpose.register,
-      email: email,
-      name: name,
-      password: pass,
-    );
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Kode OTP (demo): ${flow.code}')));
-    context.push('/otp', extra: flow);
   }
 
   @override
@@ -142,7 +150,7 @@ class _RegisterPageState extends State<RegisterPage> {
         if (_passShort)
           authError(
             s,
-            '*Karakte tidak sesuai, harus lebih dari 6 karakter',
+            'Minimal 6 karakter dan mengandung angka.',
             648.5,
             left: 28,
             width: 318,
@@ -151,6 +159,7 @@ class _RegisterPageState extends State<RegisterPage> {
         AuthFooter(
           s: s,
           loginLink: false,
+          buttonLabel: 'Daftar',
           shift: _passShort ? 9 : 0,
           onButton: _submit,
           onSwitch: () => context.go('/login'),

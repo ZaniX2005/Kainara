@@ -18,9 +18,15 @@ class _OtpPageState extends State<OtpPage> {
   final _ctrl = TextEditingController();
   final _focus = FocusNode();
   Timer? _timer;
-  int _left = 48;
-  bool _started = false;
+  int _left = 60;
+  bool _busy = false;
   bool _wrong = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
 
   @override
   void dispose() {
@@ -32,7 +38,7 @@ class _OtpPageState extends State<OtpPage> {
 
   void _startTimer() {
     _timer?.cancel();
-    _left = 48;
+    _left = 60;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
       setState(() {
@@ -45,40 +51,63 @@ class _OtpPageState extends State<OtpPage> {
     });
   }
 
-  void _onChanged() {
-    setState(() {
-      _wrong = false;
-      if (!_started && _ctrl.text.isNotEmpty) {
-        _started = true;
-        _startTimer();
-      }
-    });
-  }
+  void _onChanged() => setState(() => _wrong = false);
 
-  void _verify() {
-    if (_ctrl.text == widget.flow.code) {
-      _timer?.cancel();
+  Future<void> _verify() async {
+    if (_busy) return;
+    if (_ctrl.text.length != 6) {
+      _showError('Masukkan 6 digit kode verifikasi.');
+      return;
+    }
+    _busy = true;
+    try {
+      await AuthStore.instance.verify(widget.flow, _ctrl.text);
+      if (!mounted) {
+        if (widget.flow.purpose == OtpPurpose.reset) {
+          await AuthStore.instance.cancelPasswordReset();
+        }
+        return;
+      }
       FocusScope.of(context).unfocus();
-      context.push('/verified', extra: widget.flow);
-    } else {
-      setState(() => _wrong = true);
+      if (widget.flow.purpose == OtpPurpose.reset) {
+        context.pushReplacement('/verified', extra: widget.flow);
+      } else {
+        context.go('/');
+      }
+    } catch (error) {
+      if (mounted) _showError(AuthStore.errorMessage(error));
+    } finally {
+      _busy = false;
     }
   }
 
-  void _resend() {
-    setState(() {
-      widget.flow.regenerate();
-      _started = true;
-      _startTimer();
-      _wrong = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kode OTP baru (demo): ${widget.flow.code}')));
+  Future<void> _resend() async {
+    if (_busy || _left != 0) return;
+    _busy = true;
+    try {
+      await AuthStore.instance.resend(widget.flow);
+      if (!mounted) return;
+      setState(() {
+        _ctrl.clear();
+        _wrong = false;
+        _startTimer();
+      });
+    } catch (error) {
+      if (mounted) _showError(AuthStore.errorMessage(error));
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void _showError(String message) {
+    setState(() => _wrong = true);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final timer = '00:${_left.toString().padLeft(2, '0')}';
+    final timer = '${_left ~/ 60}:${(_left % 60).toString().padLeft(2, '0')}';
     return AuthScaffold(
       overlays: (s) => [
         authGreeting(s, 'Tabik Pun, selamat\ndatang di KAINARA'),
@@ -91,7 +120,7 @@ class _OtpPageState extends State<OtpPage> {
         ),
         authDesc(
           s,
-          'Silakan masukkan 5 digit kode verifikasi yang telah dikirimkan ke email terdaftar anda.',
+          'Silakan masukkan 6 digit kode verifikasi yang telah dikirimkan ke email terdaftar anda.',
           391.5,
         ),
         AuthOtpField(
@@ -109,27 +138,27 @@ class _OtpPageState extends State<OtpPage> {
             style: authText(11, color: AuthColors.smallGray, height: 1),
           ),
         ),
-        if (_started)
-          Positioned(
-            right: 60 * s,
-            top: 529.5 * s,
-            child: GestureDetector(
-              onTap: _left == 0 ? _resend : null,
-              child: Text(
-                _left == 0 ? 'Kirim ulang' : 'Kirim ulang ($timer)',
-                style: authText(
-                  10.5,
-                  color: AuthColors.maroon,
-                  weight: FontWeight.w600,
-                  height: 1,
-                  letterSpacing: -0.2,
-                ),
+        Positioned(
+          right: 60 * s,
+          top: 529.5 * s,
+          child: GestureDetector(
+            onTap: _left == 0 ? _resend : null,
+            child: Text(
+              _left == 0 ? 'Kirim ulang' : 'Kirim ulang ($timer)',
+              style: authText(
+                10.5,
+                color: AuthColors.maroon,
+                weight: FontWeight.w600,
+                height: 1,
+                letterSpacing: -0.2,
               ),
             ),
           ),
+        ),
         AuthFooter(
           s: s,
           loginLink: false,
+          buttonLabel: 'Verifikasi kode',
           onButton: _verify,
           onSwitch: () => context.go('/login'),
           onGoogle: () => authSocialMessage(context, 'Google'),

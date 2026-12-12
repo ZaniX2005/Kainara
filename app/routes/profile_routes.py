@@ -194,26 +194,15 @@ def update_my_profile():
 
         nama = nama.strip()
 
-        # Memastikan profil tersedia
-        existing_profile = get_profile_by_user_id(user.id)
-
-        if not existing_profile:
-            return error_response(
-                "Profil pengguna tidak ditemukan",
-                404
-            )
-
-        # Menyiapkan data yang akan diperbarui
-        update_data = {
-            "nama": nama,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }
-
-        # Memperbarui data di Supabase
+        # Upsert by the verified user ID so a missing profile can be created
+        # and concurrent saves cannot create duplicate rows.
         response = (
             request.supabase_client.table("profiles")
-            .update(update_data)
-            .eq("id", user.id)
+            .upsert({
+                "id": str(user.id),
+                "nama": nama,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="id")
             .execute()
         )
 

@@ -1,130 +1,232 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/kainara_api.dart';
+import '../services/password_recovery.dart';
+import '../services/supabase_config.dart';
+import 'favorites_store.dart';
 import 'profile_store.dart';
 
-enum AuthResult { ok, emailNotFound, wrongPassword }
-
-enum AccountUpdateResult {
-  ok,
-  invalidEmail,
-  emailAlreadyExists,
-  accountNotFound,
-  weakPassword,
-}
-
-class _User {
-  String name, password;
-  _User(this.name, this.password);
-}
-
 class AuthStore extends ChangeNotifier {
-  AuthStore._();
-  static final instance = AuthStore._();
-
-  final Map<String, _User> _users = {
-    'danielle21@gmail.com': _User('Danielle', 'Kainara123'),
-  };
-
-  bool loggedIn = false;
-
-  static final _emailRe = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
-  static bool validEmail(String e) => _emailRe.hasMatch(e.trim());
-
-  AuthResult login(String email, String password) {
-    final u = _users[email.trim().toLowerCase()];
-    if (u == null) return AuthResult.emailNotFound;
-    if (u.password != password) return AuthResult.wrongPassword;
-    loggedIn = true;
-    ProfileStore.instance.update(
-      name: u.name,
-      email: email.trim(),
-      password: u.password,
+  AuthStore({
+    required SupabaseClient client,
+    PasswordRecovery? recovery,
+    KainaraApi? api,
+  }) : _client = client,
+       _recovery = recovery ?? PasswordRecovery(),
+       _api = api ?? KainaraApi.instance {
+    _subscription = client.auth.onAuthStateChange.listen(
+      (_) => _syncSession(),
+      onError: (Object _) {},
     );
-    notifyListeners();
-    return AuthResult.ok;
+    _syncSession();
   }
 
-  /// false jika email sudah terdaftar
-  bool register(String name, String email, String password) {
-    final key = email.trim().toLowerCase();
-    if (_users.containsKey(key)) return false;
-    _users[key] = _User(name.trim(), password);
-    login(email, password);
-    return true;
+  AuthStore._unconfigured() : _client = null, _recovery = null, _api = null;
+
+  static AuthStore instance = AuthStore._unconfigured();
+
+  final SupabaseClient? _client;
+  final PasswordRecovery? _recovery;
+  final KainaraApi? _api;
+  StreamSubscription<AuthState>? _subscription;
+  String? _userId;
+  int _profileRequest = 0;
+  bool _savingName = false;
+
+  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static bool validEmail(String email) => _emailPattern.hasMatch(email.trim());
+  static bool validPassword(String password) =>
+      password.length >= 6 && RegExp(r'[0-9]').hasMatch(password);
+
+  GoTrueClient get _auth =>
+      _client?.auth ??
+      (throw const AuthException('Konfigurasi Supabase belum tersedia.'));
+  PasswordRecovery get _passwordRecovery =>
+      _recovery ??
+      (throw const AuthException('Konfigurasi Supabase belum tersedia.'));
+
+  bool get loggedIn => _client?.auth.currentSession != null;
+  bool get canResetPassword => _recovery?.verified ?? false;
+
+  void _syncSession() {
+    final user = _client?.auth.currentSession?.user;
+    final changed = _userId != user?.id;
+    _userId = user?.id;
+    final profile = ProfileStore.instance;
+    if (changed) {
+      _profileRequest++;
+      profile.reset();
+      FavoritesStore.instance.clear();
+    }
+    if (user != null) {
+      final name = user.userMetadata?['nama'];
+      final gender = user.userMetadata?['gender'];
+      profile.update(
+        name: changed && name is String ? name : null,
+        email: user.email ?? '',
+        gender: gender is String ? gender : '',
+        verified: user.emailConfirmedAt != null,
+      );
+      if (changed) unawaited(loadProfile());
+    }
+    if (changed) notifyListeners();
   }
 
-  bool emailExists(String email) =>
-      _users.containsKey(email.trim().toLowerCase());
+  Future<void> login(String email, String password) async {
+    await _auth.signInWithPassword(email: email.trim(), password: password);
+    _syncSession();
+  }
 
-  void resetPassword(String email, String newPassword) {
-    final key = email.trim().toLowerCase();
-    final u = _users[key];
-    if (u != null) u.password = newPassword;
-    if (ProfileStore.instance.email.toLowerCase() == key) {
-      ProfileStore.instance.update(password: newPassword);
+  Future<bool> register(String name, String email, String password) async {
+    final response = await _auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: {'nama': name.trim()},
+    );
+    _syncSession();
+    return response.session == null;
+  }
+
+  Future<void> requestPasswordReset(String email) =>
+      _passwordRecovery.request(email.trim());
+
+  Future<void> resend(OtpFlow flow) async {
+    if (flow.purpose == OtpPurpose.reset) {
+      await requestPasswordReset(flow.email);
+    } else {
+      await _auth.resend(type: OtpType.signup, email: flow.email);
     }
   }
 
-  AccountUpdateResult updateEmail(String email) {
-    final value = email.trim();
-    if (!validEmail(value)) return AccountUpdateResult.invalidEmail;
-
-    final currentKey = ProfileStore.instance.email.trim().toLowerCase();
-    final nextKey = value.toLowerCase();
-    final user = _users[currentKey];
-    if (user == null) return AccountUpdateResult.accountNotFound;
-    if (nextKey == currentKey) return AccountUpdateResult.ok;
-    if (_users.containsKey(nextKey)) {
-      return AccountUpdateResult.emailAlreadyExists;
+  Future<void> verify(OtpFlow flow, String code) async {
+    if (flow.purpose == OtpPurpose.reset) {
+      await _passwordRecovery.verify(flow.email, code);
+      return;
     }
-
-    _users.remove(currentKey);
-    _users[nextKey] = user;
-    ProfileStore.instance.update(email: value, verified: false);
-    return AccountUpdateResult.ok;
+    final response = await _auth.verifyOTP(
+      type: OtpType.email,
+      email: flow.email,
+      token: code,
+    );
+    if (response.session == null) {
+      throw const AuthException(
+        'Verifikasi belum menghasilkan sesi. Coba lagi.',
+      );
+    }
+    _syncSession();
   }
 
-  AccountUpdateResult updatePassword(String password) {
-    if (password.length < 6) return AccountUpdateResult.weakPassword;
-    final user = _users[ProfileStore.instance.email.trim().toLowerCase()];
-    if (user == null) return AccountUpdateResult.accountNotFound;
-    user.password = password;
-    ProfileStore.instance.update(password: password);
-    return AccountUpdateResult.ok;
+  Future<void> resetPassword(String password) {
+    if (!validPassword(password)) {
+      throw const AuthException(
+        'Password minimal 6 karakter dan mengandung angka.',
+      );
+    }
+    return _passwordRecovery.updatePassword(password);
   }
 
-  bool updateName(String name) {
-    final user = _users[ProfileStore.instance.email.trim().toLowerCase()];
-    if (user == null) return false;
-    user.name = name.trim();
-    ProfileStore.instance.update(name: user.name);
-    return true;
+  Future<void> cancelPasswordReset() async {
+    await _recovery?.clear();
   }
 
-  void logout() {
-    loggedIn = false;
-    notifyListeners();
+  Future<void> updatePassword(String password) async {
+    if (!validPassword(password)) {
+      throw const AuthException(
+        'Password minimal 6 karakter dan mengandung angka.',
+      );
+    }
+    await _auth.updateUser(UserAttributes(password: password));
+  }
+
+  Future<void> updateEmail(String email) async {
+    if (!validEmail(email)) {
+      throw const AuthException('Masukkan alamat email yang valid.');
+    }
+    await _auth.updateUser(UserAttributes(email: email.trim()));
+  }
+
+  Future<void> updateGender(String gender) async {
+    await _auth.updateUser(UserAttributes(data: {'gender': gender}));
+    _syncSession();
+  }
+
+  Future<void> loadProfile() async {
+    final session = _client?.auth.currentSession;
+    if (session == null) return;
+    final profile = ProfileStore.instance;
+    final request = ++_profileRequest;
+    profile.setLoadError(null);
+    try {
+      final data = await _api!.getMyProfile(session.accessToken);
+      if (request != _profileRequest || _savingName) return;
+      final name = data['nama'];
+      if (name is String) profile.update(name: name);
+    } on KainaraApiException catch (error) {
+      if (request == _profileRequest && error.statusCode != 404) {
+        profile.setLoadError('Profil gagal dimuat.');
+      }
+    } catch (_) {
+      if (request == _profileRequest)
+        profile.setLoadError('Profil gagal dimuat.');
+    }
+  }
+
+  Future<void> updateName(String name) async {
+    if (_savingName)
+      throw const AuthException('Penyimpanan profil sedang berlangsung.');
+    final session = _auth.currentSession;
+    if (session == null) throw const AuthException('Silakan masuk kembali.');
+    _savingName = true;
+    _profileRequest++;
+    try {
+      final data = await _api!.updateMyProfile(
+        accessToken: session.accessToken,
+        name: name,
+      );
+      if (_userId == session.user.id) {
+        ProfileStore.instance.update(name: data['nama'] as String);
+        ProfileStore.instance.setLoadError(null);
+      }
+    } finally {
+      _savingName = false;
+    }
+  }
+
+  Future<void> logout() async {
+    await _auth.signOut(scope: SignOutScope.local);
+    _syncSession();
+  }
+
+  static String errorMessage(Object error) {
+    if (error is KainaraApiException) return error.message;
+    if (error is! AuthException) return 'Koneksi gagal. Silakan coba lagi.';
+    return switch (error.code) {
+      'invalid_credentials' => 'Email atau password salah.',
+      'email_not_confirmed' => 'Konfirmasi email terlebih dahulu.',
+      'otp_expired' => 'Kode salah atau sudah kedaluwarsa.',
+      'over_email_send_rate_limit' || 'over_request_rate_limit' =>
+        'Terlalu banyak permintaan. Tunggu sebelum mencoba lagi.',
+      'user_already_exists' || 'email_exists' => 'Email sudah digunakan.',
+      'weak_password' => 'Password belum memenuhi ketentuan.',
+      null when !isSupabaseConfigured => 'Konfigurasi Supabase belum tersedia.',
+      _ => 'Permintaan akun gagal. Silakan coba lagi.',
+    };
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
   }
 }
 
 enum OtpPurpose { register, reset }
 
-/// Data yang dibawa selama alur OTP.
 class OtpFlow {
+  const OtpFlow({required this.purpose, required this.email});
   final OtpPurpose purpose;
-  final String email, name, password;
-  late String code;
-
-  OtpFlow({
-    required this.purpose,
-    required this.email,
-    this.name = '',
-    this.password = '',
-  }) {
-    regenerate();
-  }
-
-  void regenerate() => code = (10000 + Random().nextInt(90000)).toString();
+  final String email;
 }

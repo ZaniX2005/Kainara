@@ -12,6 +12,47 @@ class Motif {
   final String usage;
   final List<String> care;
 
+  factory Motif.fromApi(Map<String, dynamic> data) {
+    String text(String key) {
+      final value = data[key];
+      return value is String ? value.trim() : '';
+    }
+
+    final id = text('id');
+    final name = text('nama');
+    if (id.isEmpty || name.isEmpty) {
+      throw const FormatException('Data motif harus memiliki ID dan nama.');
+    }
+    final description = text('deskripsi');
+    final region = text('daerah_asal');
+    final image = text('gambar_url');
+    final care = data['perawatan'];
+    return Motif(
+      id: id,
+      name: name,
+      subtitle: region,
+      region: region,
+      origin: region,
+      summary: description,
+      description: [
+        description,
+        if (text('sejarah').isNotEmpty) text('sejarah'),
+        if (text('makna_filosofi').isNotEmpty) text('makna_filosofi'),
+      ].where((text) => text.isNotEmpty).join('\n\n'),
+      image: image,
+      headerImage: image,
+      isPopular: data['is_popular'] == true,
+      usage: text('penggunaan'),
+      care: switch (care) {
+        List<dynamic> items => items.whereType<String>().toList(
+          growable: false,
+        ),
+        String text when text.trim().isNotEmpty => [text.trim()],
+        _ => const [],
+      },
+    );
+  }
+
   const Motif({
     required this.id,
     required this.name,

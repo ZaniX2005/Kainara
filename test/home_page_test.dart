@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kainara/data/motif_store.dart';
 import 'package:kainara/screens/home_page.dart';
+import 'package:kainara/services/kainara_api.dart';
 import 'package:kainara/widgets/slanted_tabs.dart';
 
 void main() {
-  testWidgets('beranda menampilkan gambar aset pada kartu tapis', (
+  testWidgets('beranda menampilkan motif dari API', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -12,8 +16,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: HomePage()));
-    await tester.pump();
+    final api = KainaraApi(client: MockClient((request) async {
+      expect(request.url.path, '/api/motifs');
+      return http.Response(
+        '{"data":[{"id":"api-motif","nama":"Jung Sarat","daerah_asal":"Lampung",'
+        '"gambar_url":"assets/images/motif/motif_1.png"}]}',
+        200,
+      );
+    }));
+    final store = MotifStore(api);
+    addTearDown(api.close);
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: HomePage(motifStore: store)));
+    await tester.pumpAndSettle();
 
     final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
     expect(appBar.expandedHeight, 464);

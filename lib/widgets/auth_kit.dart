@@ -379,6 +379,7 @@ class AuthFooter extends StatelessWidget {
   final VoidCallback onGoogle;
   final VoidCallback onFacebook;
   final double shift;
+  final String buttonLabel;
 
   const AuthFooter({
     super.key,
@@ -389,6 +390,7 @@ class AuthFooter extends StatelessWidget {
     required this.onGoogle,
     required this.onFacebook,
     this.shift = 0,
+    this.buttonLabel = 'Masuk Akun',
   });
 
   @override
@@ -422,7 +424,7 @@ class AuthFooter extends StatelessWidget {
                 child: Transform.translate(
                   offset: Offset(0, 1 * s),
                   child: Text(
-                    'Masuk Akun',
+                    buttonLabel,
                     style: authText(
                       13,
                       color: Colors.white,
@@ -565,7 +567,7 @@ Widget authForgotLink(
   );
 }
 
-/// Pilihan OTP 5 digit.
+/// Input untuk kode OTP email enam digit.
 class AuthOtpField extends StatelessWidget {
   final double s;
   final TextEditingController controller;
@@ -582,7 +584,7 @@ class AuthOtpField extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const _centers = [73.0, 132.0, 191.0, 250.0, 309.0];
+  static const _centers = [73.0, 120.0, 167.0, 214.0, 261.0, 308.0];
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +644,9 @@ class AuthOtpField extends StatelessWidget {
                   controller: controller,
                   focusNode: focus,
                   keyboardType: TextInputType.number,
-                  maxLength: 5,
+                  maxLength: 6,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   showCursor: false,
                   enableInteractiveSelection: false,
                   onChanged: (_) => onChanged(),

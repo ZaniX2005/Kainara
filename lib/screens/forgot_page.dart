@@ -15,23 +15,35 @@ class _ForgotPageState extends State<ForgotPage> {
   final _email = TextEditingController();
   String? _err;
 
+  bool _busy = false;
+
   @override
   void dispose() {
     _email.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final e = _email.text.trim();
-    if (!AuthStore.validEmail(e) || !AuthStore.instance.emailExists(e)) {
-      setState(() =>
-          _err = 'alamat email anda tidak sinkron atau kesalahan jaringan*.');
+  Future<void> _submit() async {
+    if (_busy) return;
+    final email = _email.text.trim();
+    if (!AuthStore.validEmail(email)) {
+      setState(() => _err = 'Masukkan alamat email yang valid.');
       return;
     }
-    final flow = OtpFlow(purpose: OtpPurpose.reset, email: e);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Kode OTP (demo): ${flow.code}')));
-    context.push('/otp', extra: flow);
+    _busy = true;
+    try {
+      await AuthStore.instance.requestPasswordReset(email);
+      if (mounted) {
+        context.push(
+          '/otp',
+          extra: OtpFlow(purpose: OtpPurpose.reset, email: email),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _err = AuthStore.errorMessage(error));
+    } finally {
+      _busy = false;
+    }
   }
 
   @override
@@ -66,17 +78,11 @@ class _ForgotPageState extends State<ForgotPage> {
             if (_err != null) setState(() => _err = null);
           },
         ),
-        if (_err != null)
-          authError(
-            s,
-            _err!,
-            510,
-            left: 29,
-            width: 286,
-          ),
+        if (_err != null) authError(s, _err!, 510, left: 29, width: 286),
         AuthFooter(
           s: s,
           loginLink: false,
+          buttonLabel: 'Kirim kode',
           onButton: _submit,
           onSwitch: () => context.go('/login'),
           onGoogle: () => authSocialMessage(context, 'Google'),

@@ -7,7 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../data/l10n.dart';
 import '../widgets/region_filter_dialog.dart';
-import '../data/dummy_data.dart';
+import '../data/dummy_data.dart' show outfits;
+import '../data/motif_store.dart';
 import '../models/motif.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -15,7 +16,9 @@ import '../widgets/item_card.dart';
 import '../widgets/slanted_tabs.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.motifStore});
+
+  final MotifStore? motifStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -64,14 +67,17 @@ class _HomePageState extends State<HomePage> {
   int _raw = _loopStart;
   int _page = 0;
 
+  MotifStore get _motifStore => widget.motifStore ?? MotifStore.instance;
+
   List<String> get _chips => _tab == 1
-      ? ['Semua', 'Menggala', 'Way Kanan']
+      ? ['Semua', ..._motifStore.regions.take(2)]
       : ['Semua', 'Outer', 'Blazer'];
   Set<String> get _sel => _tab == 1 ? _motifSel : _outfitSel;
 
   @override
   void initState() {
     super.initState();
+    Future.microtask(_motifStore.load);
     _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!_pc.hasClients) return;
       _pc.nextPage(
@@ -105,7 +111,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _motifStore,
+    builder: (context, _) => _buildHome(context),
+  );
+
+  Widget _buildHome(BuildContext context) {
     final mq = MediaQuery.of(context);
     final s = mq.size.width / 390;
     final topInset = mq.padding.top < 47 ? 47.0 : mq.padding.top;
@@ -569,6 +580,18 @@ class _HomePageState extends State<HomePage> {
   );
 
   Widget _motifGrid(double s) {
+    final store = _motifStore;
+    if (store.loading) {
+      return const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()));
+    }
+    if (store.failed) {
+      return SliverToBoxAdapter(
+        child: Center(child: TextButton(
+          onPressed: () => store.load(refresh: true),
+          child: const Text('Gagal memuat motif. Coba lagi'),
+        )),
+      );
+    }
     final list = _filteredMotifs;
     if (list.isEmpty) return _empty('Motif tidak ditemukan');
     return SliverPadding(
@@ -617,7 +640,7 @@ class _HomePageState extends State<HomePage> {
 
   List<Motif> get _filteredMotifs {
     final q = _search.text.trim().toLowerCase();
-    return motifs.where((m) {
+    return _motifStore.items.where((m) {
       final text = '${m.name} ${m.region} ${m.summary}'.toLowerCase();
       final okQ = q.isEmpty || text.contains(q);
       final okF = _motifSel.isEmpty || _motifSel.contains(m.region);
@@ -643,7 +666,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openFilterSheet() async {
     if (_tab == 1) {
-      final result = await showRegionFilterDialog(context, selected: _motifSel);
+      final result = await showRegionFilterDialog(context, selected: _motifSel, regions: _motifStore.regions);
       if (result == null) return;
       setState(() {
         _motifSel
