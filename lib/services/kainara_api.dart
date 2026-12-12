@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 
 import 'supabase_config.dart';
@@ -87,6 +88,16 @@ class KainaraApi {
       throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
     }
 
+    if (kDebugMode) {
+      // Never log URLs, identifiers, headers or response bodies.
+      final route = switch (path) {
+        '/api/profile/me' => 'profile',
+        '/api/motifs' => 'catalog',
+        '/api/motifs/search' => 'search',
+        _ => 'detail',
+      };
+      debugPrint('KaiNara HTTP $method $route ${response.statusCode}');
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? message;
       try {
