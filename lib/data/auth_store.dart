@@ -59,7 +59,7 @@ class AuthStore extends ChangeNotifier {
     if (changed) {
       _profileRequest++;
       profile.reset();
-      FavoritesStore.instance.clear();
+      unawaited(FavoritesStore.instance.setUser(user?.id));
     }
     if (user != null) {
       final name = user.userMetadata?['nama'];

@@ -26,6 +26,7 @@ class _FavoritPageState extends State<FavoritPage> {
   @override
   void initState() {
     super.initState();
+    Future.microtask(FavoritesStore.instance.refresh);
     Future.microtask(() => MotifStore.instance.load(refresh: true));
     Future.microtask(() => OutfitStore.instance.load(refresh: true));
   }
@@ -52,14 +53,28 @@ class _FavoritPageState extends State<FavoritPage> {
     }
   }
 
-  void _deletePicked() {
-    for (final k in _picked.toList()) {
-      FavoritesStore.instance.toggle(k);
+  Future<void> _deletePicked() async {
+    final store = FavoritesStore.instance;
+    if (store.saving || store.loading) return;
+    final saved = await store.removeAll(_picked);
+    if (!mounted) return;
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Favorit gagal dihapus. Coba lagi.')),
+      );
+      return;
     }
     setState(() {
       _picked.clear();
       _select = false;
+      _chip = 'Semua';
     });
+  }
+
+  void _retry() {
+    FavoritesStore.instance.refresh();
+    MotifStore.instance.load(refresh: true);
+    OutfitStore.instance.load(refresh: true);
   }
 
   Widget _toggle() {
@@ -109,7 +124,8 @@ class _FavoritPageState extends State<FavoritPage> {
         itemCount: labels.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
-          final active = labels[i] == _chip || (i == 0 && _chip == 'Semua');
+          final active =
+              labels[i] == _chip || (i == 0 && !labels.contains(_chip));
           return GestureDetector(
             onTap: () => setState(() => _chip = i == 0 ? 'Semua' : labels[i]),
             child: Container(
@@ -217,11 +233,25 @@ class _FavoritPageState extends State<FavoritPage> {
                   },
                 ];
 
+          final loading =
+              fav.loading ||
+              (_tab == 0
+                  ? MotifStore.instance.loading
+                  : OutfitStore.instance.loading);
+          final failed =
+              fav.failed ||
+              (_tab == 0
+                  ? MotifStore.instance.failed
+                  : OutfitStore.instance.failed);
+          final currentChip = labels.contains(_chip) ? _chip : 'Semua';
           final motifList = allMotifs
-              .where((m) => _chip == 'Semua' || m.region == _chip)
+              .where((m) => currentChip == 'Semua' || m.region == currentChip)
               .toList();
           final outfitList = allOutfits
-              .where((o) => _chip == 'Semua' || o.outfit.category == _chip)
+              .where(
+                (o) =>
+                    currentChip == 'Semua' || o.outfit.category == currentChip,
+              )
               .toList();
           final count = _tab == 0 ? motifList.length : outfitList.length;
 
@@ -306,7 +336,18 @@ class _FavoritPageState extends State<FavoritPage> {
                   _chips(labels),
                   const SizedBox(height: 14),
                   Expanded(
-                    child: count == 0
+                    child: loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : failed
+                        ? Center(
+                            child: TextButton(
+                              onPressed: _retry,
+                              child: const Text(
+                                'Gagal memuat favorit. Coba lagi',
+                              ),
+                            ),
+                          )
+                        : count == 0
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(32),
@@ -391,7 +432,9 @@ class _FavoritPageState extends State<FavoritPage> {
                         borderRadius: BorderRadius.circular(24),
                       ),
                     ),
-                    onPressed: _deletePicked,
+                    onPressed: fav.saving || loading || failed
+                        ? null
+                        : _deletePicked,
                     icon: const Icon(Icons.delete_outline, color: Colors.white),
                     label: Text(
                       '${tr('Hapus')} (${_picked.length})',

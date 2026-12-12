@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/dummy_data.dart';
 import '../data/favorites_store.dart';
+import '../widgets/heart_button.dart';
 import '../models/motif.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -434,7 +435,7 @@ class _ScanResultPageState extends State<ScanResultPage> {
                         color: AppColors.maroon,
                         size: 22,
                       ),
-                      () => FavoritesStore.instance.toggle(favKey),
+                      () => HeartButton.toggle(context, favKey),
                       background: Colors.white,
                     );
                   },

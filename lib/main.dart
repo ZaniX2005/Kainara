@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auth_store.dart';
+import 'data/favorites_store.dart';
+import 'services/favorites_api.dart';
 import 'services/supabase_config.dart';
 
 import 'data/l10n.dart';
@@ -17,7 +19,9 @@ Future<void> main() async {
       url: supabaseUrl,
       publishableKey: supabasePublishableKey,
     );
-    AuthStore.instance = AuthStore(client: Supabase.instance.client);
+    final client = Supabase.instance.client;
+    FavoritesStore.instance = FavoritesStore(SupabaseFavoritesApi(client));
+    AuthStore.instance = AuthStore(client: client);
   }
   runApp(const KainaraApp());
 }
