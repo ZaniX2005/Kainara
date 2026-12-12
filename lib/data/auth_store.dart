@@ -169,14 +169,16 @@ class AuthStore extends ChangeNotifier {
         profile.setLoadError('Profil gagal dimuat.');
       }
     } catch (_) {
-      if (request == _profileRequest)
+      if (request == _profileRequest) {
         profile.setLoadError('Profil gagal dimuat.');
+      }
     }
   }
 
   Future<void> updateName(String name) async {
-    if (_savingName)
+    if (_savingName) {
       throw const AuthException('Penyimpanan profil sedang berlangsung.');
+    }
     final session = _auth.currentSession;
     if (session == null) throw const AuthException('Silakan masuk kembali.');
     _savingName = true;

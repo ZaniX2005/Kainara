@@ -9,15 +9,13 @@ import 'supabase_config.dart';
 class PasswordRecovery {
   PasswordRecovery({
     http.Client? client,
-    String url = supabaseUrl,
-    String publishableKey = supabasePublishableKey,
-  }) : _client = client ?? http.Client(),
-       _url = url,
-       _publishableKey = publishableKey;
+    this.url = supabaseUrl,
+    this.publishableKey = supabasePublishableKey,
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
-  final String _url;
-  final String _publishableKey;
+  final String url;
+  final String publishableKey;
   String? _token;
 
   bool get verified => _token != null;
@@ -63,11 +61,11 @@ class PasswordRecovery {
     Map<String, String>? body, {
     String? token,
   }) async {
-    final base = _url.endsWith('/') ? _url.substring(0, _url.length - 1) : _url;
+    final base = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
     final request = http.Request(method, Uri.parse('$base/auth/v1$path'))
       ..headers.addAll({
-        'apikey': _publishableKey,
-        'Authorization': 'Bearer ${token ?? _publishableKey}',
+        'apikey': publishableKey,
+        'Authorization': 'Bearer ${token ?? publishableKey}',
         'Content-Type': 'application/json',
         'X-Supabase-Api-Version': '2024-01-01',
       });

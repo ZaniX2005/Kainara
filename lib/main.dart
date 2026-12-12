@@ -15,7 +15,7 @@ Future<void> main() async {
   if (isSupabaseConfigured) {
     await Supabase.initialize(
       url: supabaseUrl,
-      anonKey: supabasePublishableKey,
+      publishableKey: supabasePublishableKey,
     );
     AuthStore.instance = AuthStore(client: Supabase.instance.client);
   }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kainara/data/motif_store.dart';
@@ -8,26 +9,33 @@ import 'package:kainara/services/kainara_api.dart';
 import 'package:kainara/widgets/slanted_tabs.dart';
 
 void main() {
-  testWidgets('beranda menampilkan motif dari API', (
-    tester,
-  ) async {
+  testWidgets('beranda menampilkan motif dari API', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final api = KainaraApi(client: MockClient((request) async {
-      expect(request.url.path, '/api/motifs');
-      return http.Response(
-        '{"data":[{"id":"api-motif","nama":"Jung Sarat","daerah_asal":"Lampung",'
-        '"gambar_url":"assets/images/motif/motif_1.png"}]}',
-        200,
-      );
-    }));
+    final api = KainaraApi(
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/motifs');
+        return http.Response(
+          '{"data":[{"id":"api-motif","nama":"Jung Sarat","daerah_asal":"Lampung",'
+          '"gambar_url":"assets/images/motif/motif_1.png"},'
+          '{"id":"second-motif","nama":"Raja Tunggal","daerah_asal":"Lampung"}]}',
+          200,
+        );
+      }),
+    );
     final store = MotifStore(api);
     addTearDown(api.close);
     addTearDown(store.dispose);
 
+    await tester.runAsync(
+      () => GoogleFonts.pendingFonts([
+        GoogleFonts.poppins(),
+        GoogleFonts.poppins(fontWeight: FontWeight.w700),
+      ]),
+    );
     await tester.pumpWidget(MaterialApp(home: HomePage(motifStore: store)));
     await tester.pumpAndSettle();
 
@@ -58,10 +66,21 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Jung Sarat'), findsOneWidget);
+    expect(find.text('Raja Tunggal'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'jung');
+    await tester.pump();
+    expect(find.text('Jung Sarat'), findsOneWidget);
+    expect(find.text('Raja Tunggal'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pump();
 
     await tester.tap(find.text('Rekomendasi Outfit'));
     await tester.pumpAndSettle();
     expect(find.text('Dress'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }
