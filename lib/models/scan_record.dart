@@ -1,0 +1,147 @@
+import 'package:uuid/uuid.dart';
+
+enum ScanKind { motif, skintone }
+
+class ScanFailure implements Exception {
+  const ScanFailure(this.message);
+  final String message;
+}
+
+class ScanRecord {
+  const ScanRecord({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.detail,
+    required this.note,
+    required this.colors,
+    this.motifId,
+    this.image = '',
+    this.createdAt,
+    this.recommendations = const {},
+  });
+  final String id, name, detail, note, image;
+  final String? motifId;
+  final DateTime? createdAt;
+  final ScanKind kind;
+  final List<String> colors;
+  final Map<String, String> recommendations;
+
+  static String _text(dynamic v) => v is String ? v.trim() : '';
+  static List<String> _strings(dynamic v) => v is List
+      ? v.whereType<String>().where((e) => e.trim().isNotEmpty).take(8).toList()
+      : [];
+  static Map<String, String> _motifs(dynamic v) => {
+    if (v is List)
+      for (final item in v.whereType<Map>())
+        if (_text(item['id']).isNotEmpty && _text(item['nama']).isNotEmpty)
+          _text(item['id']): _text(item['nama']),
+  };
+
+  factory ScanRecord.fromAnalysis(ScanKind kind, Map<String, dynamic> data) {
+    if (data['status'] != 'success') {
+      throw const ScanFailure('Analisis gagal. Silakan coba lagi.');
+    }
+    final id = const Uuid().v4();
+    if (kind == ScanKind.motif) {
+      final motif = data['motif'];
+      if (data['classification_status'] != 'identified' ||
+          data['image_quality'] != 'clear' ||
+          motif is! Map ||
+          _text(motif['id']).isEmpty ||
+          _text(motif['nama']).isEmpty) {
+        throw const ScanFailure(
+          'Motif belum dikenali. Foto ulang kain Tapis dengan pola yang terlihat jelas.',
+        );
+      }
+      return ScanRecord(
+        id: id,
+        kind: kind,
+        motifId: _text(motif['id']),
+        name: _text(motif['nama']),
+        detail: _text(motif['daerah_asal']),
+        note: _strings(data['visual_characteristics']).join(' · '),
+        colors: _strings(data['dominant_colors']),
+      );
+    }
+    final name = switch (data['skin_tone_category']) {
+      'light' => 'Cerah',
+      'medium' => 'Sedang',
+      'deep' => 'Gelap',
+      _ => '',
+    };
+    if (data['analysis_status'] != 'analyzed' ||
+        data['image_quality'] != 'acceptable' ||
+        data['category_definitions_validated'] != true ||
+        name.isEmpty) {
+      throw const ScanFailure(
+        'Warna kulit belum dapat diperkirakan. Gunakan foto area kulit tanpa wajah dengan pencahayaan alami.',
+      );
+    }
+    return ScanRecord(
+      id: id,
+      kind: kind,
+      name: name,
+      detail: _text(data['estimated_skin_color']),
+      note: _text(data['recommendation_explanation']),
+      colors: _strings(data['recommended_tapis_colors']),
+      recommendations: _motifs(data['recommended_tapis_motifs']),
+    );
+  }
+
+  Map<String, dynamic> toRow(String userId) => {
+    'id': id,
+    'user_id': userId,
+    'tipe': kind.name,
+    if (motifId != null) 'motif_id': motifId,
+    'hasil': {
+      'nama': name,
+      'detail': detail,
+      'catatan': note,
+      'warna': colors,
+      if (recommendations.isNotEmpty)
+        'rekomendasi': [
+          for (final e in recommendations.entries)
+            {'id': e.key, 'nama': e.value},
+        ],
+    },
+  };
+
+  factory ScanRecord.fromRow(Map<String, dynamic> row) {
+    final kind = ScanKind.values.byName(row['tipe'] as String);
+    final raw = row['hasil'];
+    final result = raw is Map ? raw : const {};
+    final m = row['motif'];
+    final motif = m is Map ? m : const {};
+    final name = _text(result['nama']);
+    final url = Uri.tryParse(_text(motif['gambar_url']));
+    return ScanRecord(
+      id: row['id'] as String,
+      kind: kind,
+      createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+      motifId: row['motif_id'] as String?,
+      name: name.isNotEmpty
+          ? name
+          : _text(motif['nama']).isNotEmpty
+          ? _text(motif['nama'])
+          : kind == ScanKind.motif
+          ? 'Motif Tapis'
+          : 'Warna kulit',
+      detail: _text(result['detail']),
+      note: _text(result['catatan']),
+      image: url != null && url.scheme == 'https' && url.host.isNotEmpty
+          ? url.toString()
+          : '',
+      colors: _strings(result['warna']),
+      recommendations: _motifs(result['rekomendasi']),
+    );
+  }
+
+  bool matches(String query) => [
+    name,
+    detail,
+    note,
+    ...colors,
+    ...recommendations.values,
+  ].join(' ').toLowerCase().contains(query.trim().toLowerCase());
+}

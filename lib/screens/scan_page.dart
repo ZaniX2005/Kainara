@@ -5,7 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../data/dummy_data.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+
+import '../models/scan_record.dart';
+import '../services/scan_api.dart';
+import '../widgets/scan_summary.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/asset_img.dart';
@@ -24,127 +28,124 @@ class _ScanPageState extends State<ScanPage> {
   int _mode = 0; // 0 = scan motif, 1 = scan skintone
   CameraDevice _cam = CameraDevice.rear;
 
-  Future<void> _showInvalidScanDialog() async {
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: AppColors.page,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Gambar yang Anda masukkan tidak valid. Silahkan untuk melakukan Scan ulang.',
-                textAlign: TextAlign.center,
-                style: AppText.serif(
-                  14,
-                  color: AppColors.maroon,
-                  weight: FontWeight.w600,
-                  height: 1.45,
-                ),
+  bool _picking = false;
+
+  Future<bool> _confirm(ScanKind kind, String provider) async {
+    final skin = kind == ScanKind.skintone;
+    final service = provider == 'gemini' ? 'Google Gemini' : 'OpenAI';
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(skin ? 'Analisis warna kulit' : 'Kenali motif Tapis'),
+            content: SingleChildScrollView(
+              child: Text(
+                '${skin ? "Gunakan foto area kulit saja, misalnya lengan, tanpa wajah." : "Gunakan foto kain tanpa wajah atau data pribadi."}\n\n'
+                'Foto akan dikirim ke $service melalui KaiNara. Kebijakan pemrosesan dan penyimpanan penyedia berlaku. '
+                'KaiNara hanya menyimpan ringkasan hasil di riwayat akun. Admin dapat mengakses riwayat tersebut.',
               ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        context.go('/');
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.dark,
-                        side: const BorderSide(color: Color(0xFFD2CEC7)),
-                        minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Kembali ke home',
-                        textAlign: TextAlign.center,
-                        style: AppText.serif(
-                          13,
-                          color: AppColors.dark,
-                          weight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        setState(() {
-                          _bytes = null;
-                          _analyzing = false;
-                        });
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.maroon,
-                        minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Coba lagi',
-                        style: AppText.serif(
-                          14,
-                          color: Colors.white,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(skin ? 'Setuju, tanpa wajah' : 'Setuju dan pindai'),
               ),
             ],
           ),
-        ),
-      ),
-    );
+        ) ??
+        false;
   }
 
   Future<void> _pick(ImageSource source) async {
-    if (_analyzing) return;
+    if (_picking) return;
+    _picking = true;
+    final kind = _mode == 0 ? ScanKind.motif : ScanKind.skintone;
+    final api = ScanApi();
     try {
+      final client = Supabase.instance.client;
+      final owner = client.auth.currentUser?.id;
+      if (owner == null) throw const ScanFailure('Silakan masuk kembali.');
+      bool current() => mounted && client.auth.currentUser?.id == owner;
       final file = await _picker.pickImage(
         source: source,
         preferredCameraDevice: _cam,
         maxWidth: 1600,
+        imageQuality: 85,
       );
-      if (file == null) return;
+      if (file == null || !current()) return;
       final bytes = await file.readAsBytes();
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       setState(() {
         _bytes = bytes;
         _analyzing = true;
       });
-      await _analyze();
-    } catch (_) {
-      if (!mounted) return;
-      await _showInvalidScanDialog();
-    }
-  }
-
-  // Sementara hanya simulasi. Ganti dengan model/API pengenalan motif.
-  Future<void> _analyze() async {
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    setState(() => _analyzing = false);
-    if (_mode == 0) {
-      context.push('/scan-result/${motifs.first.id}?acc=98');
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Analisis skintone selesai (contoh)')),
+      final provider = await api.provider(kind);
+      if (!current() || !await _confirm(kind, provider) || !current()) return;
+      final result = await api.analyze(
+        kind: kind,
+        provider: provider,
+        bytes: bytes,
+        accessToken: client.auth.currentSession!.accessToken,
       );
+      if (client.auth.currentUser?.id != owner) return;
+      final history = ScanHistory(client);
+      while (true) {
+        try {
+          await history.save(owner, result);
+          break;
+        } catch (_) {
+          if (!mounted || !current()) return;
+          final retry = await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: const Text('Riwayat belum tersimpan'),
+              content: const Text(
+                'Coba simpan lagi tanpa mengirim ulang foto.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Lihat hasil saja'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Coba simpan lagi'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted || !current()) return;
+          if (retry != true) {
+            await showScanSummary(context, result);
+            return;
+          }
+        }
+      }
+      if (mounted && current()) {
+        await showScanSummary(context, result, justSaved: true);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ScanFailure ? error.message : 'Pemindaian gagal. Periksa izin kamera dan koneksi internet.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      api.close();
+      _picking = false;
+      if (mounted) {
+        setState(() {
+          _analyzing = false;
+          _bytes = null;
+        });
+      }
     }
   }
 
@@ -160,7 +161,7 @@ class _ScanPageState extends State<ScanPage> {
         content: Text(
           _mode == 0
               ? 'Arahkan kamera ke kain tapis hingga motif memenuhi bingkai, lalu tekan tombol pindai.'
-              : 'Arahkan kamera ke wajah di tempat yang terang, lalu tekan tombol pindai untuk mengetahui warna kulitmu.',
+              : 'Foto area lengan tanpa wajah di tempat terang untuk memperkirakan warna kulit.',
           style: AppText.sans(12, color: AppColors.dark, height: 1.5),
         ),
         actions: [
@@ -262,7 +263,21 @@ class _ScanPageState extends State<ScanPage> {
             fit: StackFit.expand,
             children: [
               _bytes == null
-                  ? AssetImg(motifs[3].image)
+                  ? _mode == 0
+                        ? const AssetImg('assets/images/motif/motif_4.png')
+                        : const ColoredBox(
+                            color: AppColors.cream,
+                            child: Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(25),
+                                child: Text(
+                                  'Foto area lengan tanpa wajah',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: AppColors.maroon),
+                                ),
+                              ),
+                            ),
+                          )
                   : Image.memory(_bytes!, fit: BoxFit.cover),
               if (_analyzing) const ColoredBox(color: Color(0x73000000)),
               Positioned.fill(child: CustomPaint(painter: _CornerPainter())),
@@ -295,7 +310,7 @@ class _ScanPageState extends State<ScanPage> {
       final active = _mode == i;
       return Expanded(
         child: GestureDetector(
-          onTap: () => setState(() => _mode = i),
+          onTap: _picking ? null : () => setState(() => _mode = i),
           child: Container(
             height: 46,
             alignment: Alignment.center,
@@ -368,7 +383,9 @@ class _ScanPageState extends State<ScanPage> {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
-                      'PEMINDAI MOTIF TAPIS',
+                      _mode == 0
+                          ? 'PEMINDAI MOTIF TAPIS'
+                          : 'PEMINDAI WARNA KULIT',
                       style: AppText.serif(
                         14,
                         color: AppColors.maroon,
