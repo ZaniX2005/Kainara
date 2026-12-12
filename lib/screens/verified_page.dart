@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/auth_store.dart';
+import '../widgets/auth_header.dart';
 import '../widgets/auth_kit.dart';
-import '../widgets/settings_kit.dart' show promptText;
 
 class VerifiedPage extends StatefulWidget {
   const VerifiedPage({super.key});
@@ -15,90 +15,200 @@ class VerifiedPage extends StatefulWidget {
 }
 
 class _VerifiedPageState extends State<VerifiedPage> {
-  bool _show = false;
+  final _form = GlobalKey<FormState>();
+  final _password = TextEditingController();
+  final _repeat = TextEditingController();
+  final _auth = AuthStore.instance;
   bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 120), () {
-      if (mounted) setState(() => _show = true);
-    });
-  }
-
-  Future<void> _finish() async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final password = await promptText(
-        context,
-        title: 'Password baru',
-        hint: 'Minimal 6 karakter dan mengandung angka',
-        obscure: true,
-      );
-      if (!mounted || password == null) return;
-      if (!AuthStore.validPassword(password)) {
-        _message('Password minimal 6 karakter dan mengandung angka.');
-        return;
-      }
-      await AuthStore.instance.resetPassword(password);
-      if (!mounted) return;
-      _message('Password berhasil diganti.');
-      context.go('/login');
-    } catch (error) {
-      if (mounted) _message(AuthStore.errorMessage(error));
-    } finally {
-      _busy = false;
-    }
-  }
-
-  void _message(String message) =>
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+  bool _showPassword = false;
+  bool _showRepeat = false;
+  String? _error;
 
   @override
   void dispose() {
-    unawaited(AuthStore.instance.cancelPasswordReset());
+    _password.dispose();
+    _repeat.dispose();
+    unawaited(_auth.cancelPasswordReset());
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _auth.resetPassword(_password.text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password berhasil diganti. Silakan masuk dengan password baru.',
+          ),
+        ),
+      );
+      context.go('/login');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = AuthStore.errorMessage(error);
+      });
+    }
+  }
+
+  Widget _field({required bool repeat}) {
+    final visible = repeat ? _showRepeat : _showPassword;
+    final label = repeat ? 'Ulangi password baru' : 'Password baru';
+    return TextFormField(
+      controller: repeat ? _repeat : _password,
+      enabled: !_busy,
+      obscureText: !visible,
+      autocorrect: false,
+      enableSuggestions: false,
+      keyboardType: TextInputType.visiblePassword,
+      textInputAction: repeat ? TextInputAction.done : TextInputAction.next,
+      onFieldSubmitted: repeat ? (_) => _save() : null,
+      validator: (value) {
+        if (value == null || value.isEmpty) {
+          return 'Isi ${label.toLowerCase()}.';
+        }
+        if (repeat) {
+          return value == _password.text ? null : 'Kedua password belum sama.';
+        }
+        return AuthStore.validPassword(value)
+            ? null
+            : 'Gunakan minimal 6 karakter dan satu angka.';
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        errorMaxLines: 3,
+        prefixIcon: const Icon(Icons.lock_outline, color: AuthColors.maroon),
+        suffixIcon: IconButton(
+          tooltip:
+              '${visible ? "Sembunyikan" : "Tampilkan"} ${label.toLowerCase()}',
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  if (repeat) {
+                    _showRepeat = !_showRepeat;
+                  } else {
+                    _showPassword = !_showPassword;
+                  }
+                }),
+          icon: Icon(
+            visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      overlays: (s) => [
-        authGreeting(s, 'Tabik Pun, selamat\ndatang di KAINARA'),
-        ...authTitle(
-          s,
-          text: 'Proses verifikasi',
-          underlineLeft: 68,
-          underlineTop: 382,
-        ),
-        Positioned(
-          left: 76 * s,
-          top: 400 * s,
-          width: 238 * s,
-          height: 240 * s,
-          child: AnimatedOpacity(
-            opacity: _show ? 1 : 0,
-            duration: const Duration(milliseconds: 450),
-            curve: Curves.easeOut,
-            child: Image.asset(
-              'assets/images/auth_verified.png',
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.high,
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        backgroundColor: AuthColors.cream,
+        body: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final s = constraints.maxWidth / kAuthW;
+                    return Form(
+                      key: _form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: 415 * s,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(child: AuthHeader(s: s)),
+                                authGreeting(
+                                  s,
+                                  'Tabik Pun, selamat\ndatang di KAINARA',
+                                ),
+                                Positioned(
+                                  left: 26 * s,
+                                  top: 344 * s,
+                                  child: Text(
+                                    'Atur password baru',
+                                    style: authText(
+                                      19 * s,
+                                      weight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(28, 4, 28, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Gunakan minimal 6 karakter dan satu angka.',
+                                  style: authText(14),
+                                ),
+                                const SizedBox(height: 16),
+                                _field(repeat: false),
+                                const SizedBox(height: 18),
+                                _field(repeat: true),
+                                if (_error != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(
+                                      _error!,
+                                      style: authText(
+                                        14,
+                                        color: AuthColors.error,
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(height: 26),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AuthColors.maroon,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(0, 50),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
+                                  onPressed: _busy ? null : _save,
+                                  child: Text(
+                                    _busy ? 'Menyimpan...' : 'Simpan password',
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => context.go('/login'),
+                                  child: const Text(
+                                    'Batal dan kembali ke login',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
-        AuthFooter(
-          s: s,
-          loginLink: false,
-          buttonLabel: 'Atur password baru',
-          onButton: _finish,
-          onSwitch: () => context.go('/login'),
-          onGoogle: () => authSocialMessage(context, 'Google'),
-          onFacebook: () => authSocialMessage(context, 'Facebook'),
-        ),
-      ],
+      ),
     );
   }
 }
