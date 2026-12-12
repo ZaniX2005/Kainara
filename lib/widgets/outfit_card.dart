@@ -144,6 +144,9 @@ class OutfitImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (outfit.image.isNotEmpty) return AssetImg(outfit.image);
+    if (!outfit.details.top.illustration) {
+      return AssetImg(outfit.details.top.image);
+    }
     return const ColoredBox(
       color: Color(0xFFF5E6D5),
       child: Center(

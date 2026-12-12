@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/l10n.dart';
 import '../data/outfit_store.dart';
-import '../widgets/outfit_card.dart';
+import '../widgets/asset_img.dart';
 import '../data/motif_store.dart';
 import '../data/favorites_store.dart';
 import '../theme/app_colors.dart';
@@ -195,9 +195,14 @@ class _FavoritPageState extends State<FavoritPage> {
           final allMotifs = MotifStore.instance.items
               .where((m) => fav.isFav('motif:${m.id}'))
               .toList();
-          final allOutfits = OutfitStore.instance.items
-              .where((o) => fav.isFav(o.favoriteKey))
-              .toList();
+          final allOutfits = [
+            for (final o in OutfitStore.instance.items) ...[
+              if (fav.isFav(o.favoriteKey))
+                (outfit: o, key: o.favoriteKey, part: o.details.top),
+              if (fav.isFav(o.bottomFavoriteKey))
+                (outfit: o, key: o.bottomFavoriteKey, part: o.details.bottom),
+            ],
+          ];
 
           final labels = _tab == 0
               ? [
@@ -208,7 +213,7 @@ class _FavoritPageState extends State<FavoritPage> {
                   tr('Semua Busana'),
                   ...{
                     for (final o in allOutfits)
-                      if (o.category.isNotEmpty) o.category,
+                      if (o.outfit.category.isNotEmpty) o.outfit.category,
                   },
                 ];
 
@@ -216,7 +221,7 @@ class _FavoritPageState extends State<FavoritPage> {
               .where((m) => _chip == 'Semua' || m.region == _chip)
               .toList();
           final outfitList = allOutfits
-              .where((o) => _chip == 'Semua' || o.category == _chip)
+              .where((o) => _chip == 'Semua' || o.outfit.category == _chip)
               .toList();
           final count = _tab == 0 ? motifList.length : outfitList.length;
 
@@ -354,14 +359,14 @@ class _FavoritPageState extends State<FavoritPage> {
                                 );
                               }
                               final o = outfitList[i];
-                              final key = o.favoriteKey;
+                              final key = o.key;
                               return _selectable(
                                 key,
                                 ItemCard(
-                                  image: o.image,
-                                  imageWidget: OutfitImage(o),
-                                  onTap: () => context.push(o.location),
-                                  title: o.name,
+                                  image: o.part.image,
+                                  imageWidget: AssetImg(o.part.image),
+                                  onTap: () => context.push(o.outfit.location),
+                                  title: o.part.name,
                                   description: '',
                                   favKey: key,
                                   imageHeight: 220 * s,

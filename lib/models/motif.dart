@@ -1,3 +1,5 @@
+import 'outfit_details.dart';
+
 class Motif {
   final String id;
   final String name;
@@ -74,23 +76,32 @@ class Outfit {
   final String name;
   final String image;
   final String category;
-  final String description;
+  final String _rawDescription;
+  String get description => details.summary;
+  late final OutfitDetails details = OutfitDetails.parse(
+    name: name,
+    description: _rawDescription,
+    image: image,
+    category: category,
+    color: color,
+  );
   final String color;
   final Set<String> motifIds;
 
   String get favoriteKey => 'outfit:$id';
+  String get bottomFavoriteKey => 'outfit-bottom:$id';
   String get location =>
       Uri(path: '/outfit-pick', queryParameters: {'id': id}).toString();
 
-  const Outfit({
+  Outfit({
     required this.id,
     required this.name,
     this.image = '',
     this.category = '',
-    this.description = '',
+    String description = '',
     this.color = '',
     this.motifIds = const {},
-  });
+  }) : _rawDescription = description;
 
   factory Outfit.fromApi(Map<String, dynamic> row) {
     String text(String key) => (row[key] as String?)?.trim() ?? '';
