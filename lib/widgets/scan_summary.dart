@@ -2,7 +2,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/scan_record.dart';
-import 'skin_profile_tile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 
@@ -62,9 +61,13 @@ Future<void> showScanSummary(
               const Text('Warna kulit tersimpan di profil.'),
             if (profileSaved == false)
               const Text(
-                'Riwayat tersimpan, tetapi warna di profil belum terverifikasi. Coba simpan di bawah.',
+                'Riwayat tersimpan, tetapi warna di profil belum terverifikasi. Periksa warna kulit di Profil.',
               ),
-            if (isSkin && profileSaved != true) SkinProfileTile(record: record),
+            if (isSkin)
+              TextButton(
+                onPressed: () => Navigator.pop(sheet, '/profil'),
+                child: const Text('Koreksi di Profil'),
+              ),
             if (!isSkin && record.motifId != null)
               FilledButton(
                 onPressed: () => Navigator.pop(sheet, record.motifId),
@@ -98,6 +101,10 @@ Future<void> showScanSummary(
     ),
   );
   if (selected != null && context.mounted) {
-    context.push('/motif/${Uri.encodeComponent(selected)}');
+    context.push(
+      selected == '/profil'
+          ? '/profil'
+          : '/motif/${Uri.encodeComponent(selected)}',
+    );
   }
 }

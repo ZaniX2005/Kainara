@@ -54,24 +54,6 @@ class ScanRecord {
   final String? motifId, skinId;
   final String skinLabel;
 
-  ScanRecord confirmSkin(SkinChoice choice) {
-    if (kind != ScanKind.skintone) {
-      throw StateError('Pilihan warna hanya untuk scan kulit.');
-    }
-    return ScanRecord(
-      id: id,
-      kind: kind,
-      name: name,
-      detail: detail,
-      note: note,
-      colors: colors,
-      recommendations: recommendations,
-      createdAt: createdAt,
-      skinId: choice.id,
-      skinLabel: choice.name,
-    );
-  }
-
   final DateTime? createdAt;
   final ScanKind kind;
   final List<String> colors;
@@ -161,10 +143,23 @@ class ScanRecord {
         'Warna kulit belum dapat diperkirakan. Gunakan foto area kulit tanpa wajah dengan pencahayaan alami.',
       );
     }
+    final match = data['matched_skintone'];
+    final options = SkinChoice.palette([
+      if (match is Map<String, dynamic>) match,
+    ]);
+    if (options.length != 1 ||
+        data['lighting_quality'] != 'neutral' ||
+        !const ['low', 'medium'].contains(data['uncertainty'])) {
+      throw const ScanFailure(
+        'Warna belum dapat dicocokkan. Foto ulang lengan dalam cahaya alami. Profil tidak berubah.',
+      );
+    }
+    final tone = options.single;
     return ScanRecord(
       id: id,
       kind: kind,
-      name: name,
+      name: tone.name,
+      skinId: tone.id,
       detail: _text(data['estimated_skin_color']),
       note: _text(data['recommendation_explanation']),
       colors: _strings(data['recommended_tapis_colors']),

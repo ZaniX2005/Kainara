@@ -221,6 +221,7 @@ def ai_status():
             "chat": enabled,
             "motif_vision": enabled,
             "skin_tone_vision": enabled,
+            "skin_palette_matching": enabled,
             "image_generation": False,
             "conversation_persistence": False,
         },
@@ -667,6 +668,18 @@ def scan_skin_tone_with_vision():
     }, key=str.casefold)
     if not motif_ids or not colors:
         return _error("Katalog warna dan motif terpublikasi belum tersedia", 503)
+    palette = {}
+    if request.form.get("match_skin_palette") == "true":
+        try:
+            rows = request.supabase_client.table("skintones").select("id,nama,hex_color").execute().data
+            for row in rows or []:
+                if (row.get("id") and str(row.get("nama") or "").strip()
+                        and re.fullmatch(r"#[0-9A-Fa-f]{6}", row.get("hex_color") or "")):
+                    palette[f"s{len(palette)}"] = {k: row[k] for k in ("id", "nama", "hex_color")}
+        except Exception as error:
+            logger.warning("Skin palette unavailable error=%s", type(error).__name__)
+        if not palette:
+            return _error("Palet skintone belum tersedia", 503, "catalog_unavailable")
     schema = {
         "type": "object", "additionalProperties": False,
         "required": [
@@ -708,6 +721,15 @@ def scan_skin_tone_with_vision():
         "Jangan mengidentifikasi subjek. Gunakan uncertain jika batas kategori atau "
         "kualitas tidak jelas. Jangan infer undertone. Keluarkan JSON schema."
     )
+    if palette:
+        schema["required"].append("skin_swatch")
+        schema["properties"]["skin_swatch"] = {"type": "string", "enum": [*palette, "unknown"]}
+        instructions += (
+            " Pilih skin_swatch dengan warna HEX paling dekat dengan warna kulit pada foto "
+            "di area yang terang merata. Abaikan latar dan bayangan. Jika tidak ada kecocokan, "
+            "cahaya tidak netral, atau hasil meragukan, pilih unknown. Palet warna: "
+            + json.dumps({code: row["hex_color"] for code, row in palette.items()})
+        )
     rate_response = _rate_limit_response(str(user.id))
     if rate_response:
         return rate_response
@@ -756,6 +778,11 @@ def scan_skin_tone_with_vision():
         and result["image_quality"] == "acceptable"
         and result["skin_tone_category"] != "uncertain"
     )
+    match = None
+    if palette and safe_to_recommend and result["lighting_quality"] == "neutral" and result["uncertainty"] != "high":
+        code = result.get("skin_swatch")
+        if isinstance(code, str):
+            match = palette.get(code)
     if not safe_to_recommend:
         selected_ids = []
     return jsonify({
@@ -763,6 +790,7 @@ def scan_skin_tone_with_vision():
         "analysis_source": "gemini_vision+supabase_catalog",
         "image_retained_by_kainara": False,
         "analysis_status": result["analysis_status"],
+        "matched_skintone": match,
         "skin_tone_category": result["skin_tone_category"] if safe_to_recommend else "uncertain",
         "estimated_skin_color": str(result.get("estimated_skin_color", ""))[:80] if safe_to_recommend else "",
         "lighting_quality": result["lighting_quality"],

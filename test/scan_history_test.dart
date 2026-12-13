@@ -104,6 +104,13 @@ void main() {
     'image_quality': 'acceptable',
     'category_definitions_validated': true,
     'skin_tone_category': 'medium',
+    'lighting_quality': 'neutral',
+    'uncertainty': 'low',
+    'matched_skintone': {
+      'id': 'tone-1',
+      'nama': 'Sawo Muda',
+      'hex_color': '#D9A877',
+    },
     'recommended_tapis_colors': ['Emas'],
   };
   for (final kind in ScanKind.values) {
@@ -146,7 +153,7 @@ void main() {
         bytes: Uint8List.fromList([1, 2, 3]),
         accessToken: 'fixture',
       );
-      expect(result.name, isSkin ? 'Sedang' : 'Kapal');
+      expect(result.name, isSkin ? 'Sawo Muda' : 'Kapal');
     });
     test('high uncertainty blocks ${kind.name} history', () {
       expect(
@@ -231,18 +238,25 @@ void main() {
     {'id': 'tone-1', 'nama': 'Sawo Muda', 'hex_color': '#D9A877'},
     {'id': 'bad', 'nama': 'Invalid', 'hex_color': '#xyz'},
   ]);
-  test('only confirmed skin scans link to the admin palette', () {
-    expect(records.last.toRow('owner'), isNot(contains('skintone_id')));
-    expect(() => records.first.confirmSkin(palette.single), throwsStateError);
-    final confirmed = records.last.confirmSkin(palette.single);
-    final row = confirmed.toRow('owner');
-    expect(row['user_id'], 'owner');
+  test('AI palette ID is saved automatically without manual confirmation', () {
+    expect(records.first.toRow('owner'), isNot(contains('skintone_id')));
+    final row = records.last.toRow('owner');
     expect(row['skintone_id'], 'tone-1');
-    expect(row['id'], records.last.id);
-    final restored = ScanRecord.fromRow(row);
-    expect(restored.skinLabel, 'Sawo Muda');
-    expect(restored.name, records.last.name);
-    expect(restored.skinId, 'tone-1');
+    expect(ScanRecord.fromRow(row).name, 'Sawo Muda');
+    expect((row['hasil'] as Map).containsKey('warna_pilihan'), isFalse);
+    for (final bad in [
+      null,
+      {'id': 'bad'},
+      {},
+    ]) {
+      expect(
+        () => ScanRecord.fromAnalysis(ScanKind.skintone, {
+          ...skin,
+          'matched_skintone': bad,
+        }),
+        throwsA(isA<ScanFailure>()),
+      );
+    }
   });
   testWidgets('skin choice requires explicit selection and can be skipped', (
     tester,
@@ -343,7 +357,7 @@ void main() {
     await tester.tap(find.text('Skintone'));
     await tester.pumpAndSettle();
     expect(find.text('Kapal'), findsNothing);
-    await tester.tap(find.text('Sedang'));
+    await tester.tap(find.text('Sawo Muda'));
     await tester.pumpAndSettle();
     expect(find.text('Emas'), findsOneWidget);
   });

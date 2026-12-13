@@ -677,6 +677,39 @@ class ApiContractTests(unittest.TestCase):
         self.assertTrue(body["category_definitions_validated"])
         self.assertFalse(body["image_retained_by_kainara"])
 
+    def test_automatic_skin_palette_is_grounded_and_quality_gated(self):
+        def authenticate():
+            from flask import request
+            request.supabase_client = SimpleNamespace(table=lambda name: FakeMotifQuery(
+                [{"id": "tone1", "nama": "Sawo Muda", "hex_color": "#D9A877"}]
+                if name == "skintones" else [{"id": "m", "warna_dominan": ["emas"], "is_published": True}]
+            ))
+            return SimpleNamespace(id="test-auto-skin")
+
+        with patch("app.routes.ai_routes.get_authenticated_user", side_effect=authenticate), patch(
+            "app.routes.ai_routes.active_ai_provider_status", return_value={"provider": "gemini", "enabled": True}
+        ), patch("app.routes.ai_routes._rate_limit_response", return_value=None), patch(
+            "app.routes.ai_routes.AIProviderService"
+        ) as service:
+            for code, light, uncertainty, expected in [
+                ("s0", "neutral", "low", "tone1"), ("fake", "neutral", "low", None),
+                ("s0", "color_cast", "low", None), ("s0", "neutral", "high", None),
+            ]:
+                service.return_value.structured_response.return_value = dict(
+                    skin_swatch=code, lighting_quality=light, uncertainty=uncertainty,
+                    analysis_status="analyzed", skin_tone_category="medium", estimated_skin_color="brown",
+                    image_quality="acceptable", recommended_tapis_motif_ids=[], recommended_color_palette=[],
+                    recommended_tapis_colors=[], outfit_recommendations=[], recommendation_explanation="",
+                    alternative_recommendations=[],
+                )
+                response = self.client.post("/api/ai/scan-skin-tone", data={
+                    "image": (io.BytesIO(b"\xff\xd8\xffbody"), "test.jpg"),
+                    "match_skin_palette": "true", "skin_area_only": "true", "consent_to_provider": "gemini",
+                })
+                self.assertEqual(response.status_code, 200)
+                match = response.get_json()["matched_skintone"]
+                self.assertEqual(match and match["id"], expected)
+
     def test_skin_tone_scan_rejects_malformed_structured_provider_fields(self):
         def authenticate():
             from flask import request

@@ -97,7 +97,10 @@ class ScanApi {
           ..files.add(
             http.MultipartFile.fromBytes('image', bytes, filename: 'scan.jpg'),
           );
-    if (skin) request.fields['skin_area_only'] = 'true';
+    if (skin) {
+      request.fields['skin_area_only'] = 'true';
+      request.fields['match_skin_palette'] = 'true';
+    }
     final response = await _http
         .send(request)
         .then(http.Response.fromStream)
