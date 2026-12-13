@@ -191,9 +191,11 @@ def _provider_error(error, feature):
             response = jsonify({
                 "status": "error",
                 "code": "provider_quota_exceeded",
-                "message": "Kuota Gemini sementara tercapai.",
+                "scope": "daily" if error.daily else "provider",
+                "message": "Kuota harian Gemini tercapai." if error.daily else "Kuota Gemini sementara tercapai.",
             })
-            response.headers["Retry-After"] = "60"
+            if error.retry_after:
+                response.headers["Retry-After"] = str(error.retry_after)
             return response, 429
         if status == 408 or status == 504:
             return _error("Provider AI mengalami timeout", 504, "provider_timeout")
@@ -455,10 +457,6 @@ def scan_motif_with_vision():
     if mime_type is None:
         return _error("Format gambar harus JPEG, PNG, atau WebP", 415)
 
-    rate_response = _rate_limit_response(str(user.id))
-    if rate_response:
-        return rate_response
-
     try:
         motifs = _published_motifs(limit=100)
     except Exception as error:
@@ -531,6 +529,10 @@ def scan_motif_with_vision():
         "produk, harga, atau inventaris. Gunakan hanya ID katalog yang diizinkan; "
         "jika tidak yakin, pilih unknown atau ambiguous."
     )
+
+    rate_response = _rate_limit_response(str(user.id))
+    if rate_response:
+        return rate_response
 
     try:
         result = AIProviderService().structured_response(
@@ -653,9 +655,6 @@ def scan_skin_tone_with_vision():
     mime_type = _image_type(image_bytes)
     if mime_type is None:
         return _error("Format gambar harus JPEG, PNG, atau WebP", 415)
-    rate_response = _rate_limit_response(str(user.id))
-    if rate_response:
-        return rate_response
     try:
         motifs = _published_motifs(limit=100)
     except Exception as error:
@@ -709,6 +708,10 @@ def scan_skin_tone_with_vision():
         "Jangan mengidentifikasi subjek. Gunakan uncertain jika batas kategori atau "
         "kualitas tidak jelas. Jangan infer undertone. Keluarkan JSON schema."
     )
+    rate_response = _rate_limit_response(str(user.id))
+    if rate_response:
+        return rate_response
+
     try:
         result = AIProviderService().structured_response(
             feature="scan_skin_tone", instructions=instructions, prompt=prompt,

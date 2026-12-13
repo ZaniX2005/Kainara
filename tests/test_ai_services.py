@@ -8,6 +8,7 @@ from app.services.gemini_service import (
     GeminiProviderError,
     GeminiService,
     gemini_features_enabled,
+    quota_wait,
 )
 
 
@@ -112,6 +113,36 @@ class GeminiServiceTests(unittest.TestCase):
         self.assertNotIn("additionalProperties", sent_schema)
         self.assertNotIn("additionalProperties", sent_schema["properties"]["nested"])
         self.assertIn("additionalProperties", original_schema)
+
+    def test_scan_model_is_independent_of_chat(self):
+        with patch.dict(os.environ, {"GEMINI_SCAN_MODEL": ""}):
+            service = GeminiService(client=self.client, types_module=FakeTypes)
+            for feature in ("scan_motif", "scan_skin_tone"):
+                service.structured_response(
+                    feature=feature, instructions="test", prompt="test",
+                    schema={"type": "object"}, schema_name="test",
+                )
+                self.assertEqual(self.client.models.generate_content.call_args.kwargs["model"],
+                                 "gemini-3.5-flash-lite")
+            self.assertEqual(self.client.models.generate_content.call_count, 2)
+
+    def test_quota_delay_and_daily_scope(self):
+        details = [{"retryDelay": "12.2s"}]
+        error = SimpleNamespace(details={"error": {"details": details}})
+        self.assertEqual(quota_wait(error), (False, 13))
+        details.append({"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel"}]})
+        daily, delay = quota_wait(error)
+        self.assertTrue(daily)
+        if delay is not None:
+            self.assertTrue(0 < delay <= 90000)
+        self.assertEqual(quota_wait(RuntimeError()), (False, None))
+
+    def test_simultaneous_limits_use_longer_wait(self):
+        with patch.dict(os.environ, {"GEMINI_REQUESTS_PER_MINUTE": "1",
+                                     "GEMINI_REQUESTS_PER_DAY": "1"}):
+            quota = ProcessQuota()
+            self.assertEqual(quota.consume("test", now=1), (True, 0))
+            self.assertEqual(quota.consume("test", now=1.5), (False, 86400))
 
     def test_vision_classification_uses_low_thinking_budget(self):
         service = GeminiService(client=self.client, types_module=FakeTypes)

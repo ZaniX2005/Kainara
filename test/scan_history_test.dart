@@ -26,6 +26,17 @@ void main() {
     expect(limit('<html>', 'invalid').seconds, isNull);
     expect(limit('[]', '86400').message, contains('24 jam'));
   });
+  test('daily Gemini limit identifies the reset window', () {
+    final error = ScanLimit.fromResponse(
+      http.Response(
+        '{"scope":"daily","code":"provider_quota_exceeded"}',
+        429,
+        headers: {'retry-after': '89000'},
+      ),
+    );
+    expect(error.message, contains('harian'));
+    expect(error.seconds, 89000);
+  });
   final motif = {
     'status': 'success',
     'classification_status': 'identified',

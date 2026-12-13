@@ -3,6 +3,10 @@
 import importlib.util
 import json
 import logging
+import math
+import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import os
 from typing import Any
 
@@ -14,11 +18,47 @@ class GeminiUnavailable(RuntimeError):
     pass
 
 
+def scan_model():
+    return os.getenv("GEMINI_SCAN_MODEL", "").strip() or "gemini-3.5-flash-lite"
+
+
+def quota_wait(error):
+    """Read only structured quota IDs and delays. Never forward provider text."""
+    details = getattr(error, "details", None)
+    if isinstance(details, dict):
+        body = details.get("error", details)
+        details = body.get("details") if isinstance(body, dict) else None
+    delay = None
+    daily = False
+    for item in details if isinstance(details, list) else []:
+        if not isinstance(item, dict):
+            continue
+        violations = item.get("violations")
+        for v in violations if isinstance(violations, list) else []:
+            if isinstance(v, dict):
+                label = str(v.get("quotaId", "")) + str(v.get("quotaMetric", ""))
+                daily |= "perday" in label.lower().replace("_", "")
+        value = str(item.get("retryDelay", ""))
+        if re.fullmatch(r"[0-9]{1,5}(?:[.][0-9]{1,9})?s", value):
+            delay = max(1, min(86400, math.ceil(float(value[:-1]))))
+    if daily:
+        try:
+            now = datetime.now(timezone.utc)
+            local = now.astimezone(ZoneInfo("America/Los_Angeles"))
+            midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            delay = math.ceil((midnight - now).total_seconds())
+        except ZoneInfoNotFoundError:
+            delay = None
+    return daily, delay
+
+
 class GeminiProviderError(RuntimeError):
     def __init__(self, status_code: int | None, *, invalid_response: bool = False):
         super().__init__("Gemini request failed.")
         self.status_code = status_code
         self.invalid_response = invalid_response
+        self.daily = False
+        self.retry_after = None
 
 
 def gemini_features_enabled() -> bool:
@@ -93,12 +133,12 @@ class GeminiService:
                     http_options=types.HttpOptions(
                         timeout=timeout_ms,
                         retry_options=types.HttpRetryOptions(
-                            attempts=2,
+                            attempts=1,
                             initial_delay=0.25,
                             max_delay=1.0,
                             exp_base=2,
                             jitter=0.2,
-                            http_status_codes=[408, 429, 500, 502, 503, 504, 529],
+                            http_status_codes=[408, 500, 502, 503, 504, 529],
                         ),
                     ),
                 )
@@ -145,8 +185,9 @@ class GeminiService:
             config = self._types.GenerateContentConfig(
                 **config_values,
             )
+            model = scan_model() if feature in {"scan_motif", "scan_skin_tone"} else self.model
             response = self._client.models.generate_content(
-                model=self.model,
+                model=model,
                 contents=contents,
                 config=config,
             )
@@ -168,14 +209,17 @@ class GeminiService:
                 status,
                 type(error).__name__,
             )
-            raise GeminiProviderError(status) from error
+            failure = GeminiProviderError(status)
+            if status == 429:
+                failure.daily, failure.retry_after = quota_wait(error)
+            raise failure from error
 
         usage = getattr(response, "usage_metadata", None)
         if usage is not None:
             logger.info(
                 "Gemini request completed feature=%s model=%s input_tokens=%s output_tokens=%s",
                 feature,
-                self.model,
+                model,
                 getattr(usage, "prompt_token_count", None),
                 getattr(usage, "candidates_token_count", None),
             )

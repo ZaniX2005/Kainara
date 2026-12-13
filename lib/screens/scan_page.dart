@@ -89,11 +89,12 @@ class _ScanPageState extends State<ScanPage> {
         }
       }
       bool current() => mounted && client.auth.currentUser?.id == owner;
+      final maxSide = kind == ScanKind.motif ? 1600.0 : 1024.0;
       final file = await _picker.pickImage(
         source: source,
         preferredCameraDevice: _cam,
-        maxWidth: 1600,
-        maxHeight: 1600,
+        maxWidth: maxSide,
+        maxHeight: maxSide,
         requestFullMetadata: false,
         imageQuality: 85,
       );

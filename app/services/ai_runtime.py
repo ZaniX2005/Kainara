@@ -6,6 +6,7 @@ replace shared Redis/database quota enforcement in a multi-worker deployment.
 
 import hashlib
 import json
+import math
 import os
 import threading
 import time
@@ -34,10 +35,13 @@ class ProcessQuota:
             while events and current - events[0] >= 86400:
                 events.popleft()
             minute_events = [event for event in events if current - event < 60]
+            waits = []
             if len(minute_events) >= minute_limit:
-                return False, max(1, int(60 - (current - minute_events[0])))
+                waits.append(60 - (current - minute_events[-minute_limit]))
             if len(events) >= day_limit:
-                return False, max(1, int(86400 - (current - events[0])))
+                waits.append(86400 - (current - events[-day_limit]))
+            if waits:
+                return False, max(1, math.ceil(max(waits)))
             events.append(current)
             return True, 0
 

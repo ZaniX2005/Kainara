@@ -25,13 +25,18 @@ class ScanLimit extends ScanFailure {
 
   factory ScanLimit.fromResponse(http.Response response) {
     Object? code;
+    bool daily = false;
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
-      if (body is Map) code = body['code'];
+      if (body is Map) {
+        code = body['code'];
+        daily = body['scope'] == 'daily';
+      }
     } on FormatException {
       // Proxies may return HTML instead of a JSON error.
     }
     final reason = switch (code) {
+      'provider_quota_exceeded' when daily => 'Kuota harian Gemini tercapai. Kuota diperbarui tengah malam waktu Pasifik.',
       'provider_quota_exceeded' => 'Kuota layanan Gemini tercapai. Ini berlaku untuk layanan AI, bukan jumlah foto kamu.',
       'ai_request_quota_exceeded' => 'Batas permintaan AI akun kamu tercapai. Scan motif dan skintone berbagi batas ini.',
       _ => 'Server sedang membatasi permintaan.',
@@ -39,7 +44,7 @@ class ScanLimit extends ScanFailure {
     final delay = int.tryParse(response.headers['retry-after'] ?? '');
     return ScanLimit(
       reason,
-      delay != null && delay > 0 && delay <= 86400 ? delay : null,
+      delay != null && delay > 0 && delay <= 90000 ? delay : null,
     );
   }
 }

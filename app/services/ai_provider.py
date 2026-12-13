@@ -8,6 +8,7 @@ from app.services.gemini_service import (
     GeminiService,
     GeminiUnavailable,
     gemini_features_enabled,
+    scan_model,
 )
 from app.services.openai_service import (
     OpenAIService,
@@ -86,6 +87,7 @@ def active_ai_provider_status() -> dict[str, Any]:
         return {
             "provider": "gemini",
             "enabled": gemini_features_enabled(),
+            "scan_model": scan_model(),
             "model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip(),
         }
     if provider == "openai":
