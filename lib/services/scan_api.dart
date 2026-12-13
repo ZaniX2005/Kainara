@@ -7,6 +7,43 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/scan_record.dart';
 import 'supabase_config.dart';
 
+class ScanLimit extends ScanFailure {
+  final String reason;
+  final int? seconds;
+  ScanLimit(this.reason, this.seconds)
+    : super(
+        seconds == null
+            ? '$reason Coba lagi nanti.'
+            : '$reason Coba lagi setelah ${waitText(seconds)}.',
+      );
+
+  static String waitText(int seconds) {
+    if (seconds < 60) return '$seconds detik';
+    if (seconds < 3600) return '${(seconds / 60).ceil()} menit';
+    return '${(seconds / 3600).ceil()} jam';
+  }
+
+  factory ScanLimit.fromResponse(http.Response response) {
+    Object? code;
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map) code = body['code'];
+    } on FormatException {
+      // Proxies may return HTML instead of a JSON error.
+    }
+    final reason = switch (code) {
+      'provider_quota_exceeded' => 'Kuota layanan Gemini tercapai. Ini berlaku untuk layanan AI, bukan jumlah foto kamu.',
+      'ai_request_quota_exceeded' => 'Batas permintaan AI akun kamu tercapai. Scan motif dan skintone berbagi batas ini.',
+      _ => 'Server sedang membatasi permintaan.',
+    };
+    final delay = int.tryParse(response.headers['retry-after'] ?? '');
+    return ScanLimit(
+      reason,
+      delay != null && delay > 0 && delay <= 86400 ? delay : null,
+    );
+  }
+}
+
 class ScanApi {
   ScanApi({http.Client? client, String url = backendBaseUrl})
     : _http = client ?? http.Client(),
@@ -19,6 +56,7 @@ class ScanApi {
     final r = await _http
         .get(Uri.parse('$_base/api/ai/status'))
         .timeout(const Duration(seconds: 12));
+    if (r.statusCode == 429) throw ScanLimit.fromResponse(r);
     final data = r.statusCode == 200 ? jsonDecode(r.body)['data'] : null;
     final flag = kind == ScanKind.motif ? 'motif_vision' : 'skin_tone_vision';
     if (data is! Map ||
@@ -57,6 +95,7 @@ class ScanApi {
         .send(request)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 75));
+    if (response.statusCode == 429) throw ScanLimit.fromResponse(response);
     if (response.statusCode != 200) {
       throw ScanFailure(switch (response.statusCode) {
         400 => 'Periksa persetujuan dan pilih ulang foto.',
@@ -66,7 +105,6 @@ class ScanApi {
         401 => 'Sesi berakhir. Silakan masuk lagi.',
         413 => 'Ukuran foto maksimal 5 MB.',
         415 => 'Gunakan foto JPEG, PNG, atau WebP.',
-        429 => 'Batas pemindaian tercapai. Coba lagi nanti.',
         _ => 'Analisis belum berhasil. Coba lagi nanti.',
       });
     }

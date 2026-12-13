@@ -30,6 +30,7 @@ class _ScanPageState extends State<ScanPage> {
   CameraDevice _cam = CameraDevice.rear;
 
   bool _picking = false;
+  static ({String owner, String reason, DateTime until})? _pause;
 
   Future<bool> _confirm(ScanKind kind, String provider) async {
     final skin = kind == ScanKind.skintone;
@@ -65,10 +66,28 @@ class _ScanPageState extends State<ScanPage> {
     _picking = true;
     final kind = _mode == 0 ? ScanKind.motif : ScanKind.skintone;
     final api = ScanApi();
+    String? scanOwner;
     try {
       final client = Supabase.instance.client;
       final owner = client.auth.currentUser?.id;
+      scanOwner = owner;
       if (owner == null) throw const ScanFailure('Silakan masuk kembali.');
+      final pause = _pause;
+      if (pause != null && pause.owner == owner) {
+        final remaining = pause.until.difference(DateTime.now()).inMilliseconds;
+        if (remaining > 0) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  ScanLimit(pause.reason, (remaining / 1000).ceil()).message,
+                ),
+              ),
+            );
+          return;
+        }
+      }
       bool current() => mounted && client.auth.currentUser?.id == owner;
       final file = await _picker.pickImage(
         source: source,
@@ -132,6 +151,26 @@ class _ScanPageState extends State<ScanPage> {
       }
       if (mounted && current()) {
         await showScanSummary(context, result, justSaved: true);
+      }
+    } on ScanLimit catch (limit) {
+      final owner = Supabase.instance.client.auth.currentUser?.id;
+      if (owner == null || owner != scanOwner) return;
+      if (limit.seconds != null) {
+        _pause = (
+          owner: owner,
+          reason: limit.reason,
+          until: DateTime.now().add(Duration(seconds: limit.seconds!)),
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 8),
+              content: Text(limit.message),
+            ),
+          );
       }
     } catch (error) {
       if (mounted) {

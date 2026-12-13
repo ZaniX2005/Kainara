@@ -11,6 +11,21 @@ import 'package:kainara/screens/riwayat_page.dart';
 import 'package:kainara/services/scan_api.dart';
 
 void main() {
+  test('differentiate quota sources and ignore malformed responses', () {
+    ScanLimit limit(String body, [String delay = '60']) =>
+        ScanLimit.fromResponse(
+          http.Response(body, 429, headers: {'retry-after': delay}),
+        );
+    expect(
+      limit('{"code":"provider_quota_exceeded"}').message,
+      contains('Gemini'),
+    );
+    final account = limit('{"code":"ai_request_quota_exceeded"}', '23');
+    expect(account.message, contains('akun'));
+    expect(account.message, contains('23 detik'));
+    expect(limit('<html>', 'invalid').seconds, isNull);
+    expect(limit('[]', '86400').message, contains('24 jam'));
+  });
   final motif = {
     'status': 'success',
     'classification_status': 'identified',
