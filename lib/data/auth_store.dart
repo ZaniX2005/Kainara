@@ -57,6 +57,8 @@ class AuthStore extends ChangeNotifier {
     _userId = user?.id;
     final profile = ProfileStore.instance;
     if (changed) {
+      _savingName = false;
+      unawaited(_recovery?.clear());
       _profileRequest++;
       profile.reset();
       unawaited(FavoritesStore.instance.setUser(user?.id));
@@ -205,8 +207,13 @@ class AuthStore extends ChangeNotifier {
         ProfileStore.instance.setLoadError(null);
       }
     } finally {
-      _savingName = false;
+      if (request == _profileRequest) _savingName = false;
     }
+  }
+
+  Future<void> logoutOthers() async {
+    if (!loggedIn) throw const AuthException('Silakan masuk kembali.');
+    await _auth.signOut(scope: SignOutScope.others);
   }
 
   Future<void> logout() async {

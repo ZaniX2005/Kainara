@@ -81,6 +81,9 @@ class ScanApi {
     required Uint8List bytes,
     required String accessToken,
   }) async {
+    if (!safeApiUri(Uri.tryParse(_base))) {
+      throw const ScanFailure('Alamat layanan tidak aman.');
+    }
     if (accessToken.trim().isEmpty) {
       throw const ScanFailure('Silakan masuk kembali.');
     }

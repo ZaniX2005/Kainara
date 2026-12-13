@@ -309,6 +309,9 @@ class _AuthInputState extends State<AuthInput> {
                 controller: widget.controller,
                 focusNode: _focus,
                 obscureText: widget.obscure,
+                autocorrect: widget.eye == null,
+                enableSuggestions: widget.eye == null,
+                enableIMEPersonalizedLearning: widget.eye == null,
                 obscuringCharacter: '•',
                 keyboardType: widget.keyboard,
                 onChanged: (_) {

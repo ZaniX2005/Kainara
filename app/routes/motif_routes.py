@@ -44,7 +44,7 @@ def get_motifs():
         }), 200
 
     except Exception:
-        logger.exception("Gagal mengambil daftar motif")
+        logger.error("Gagal mengambil daftar motif")
         return jsonify({
             "status": "error",
             "message": "Terjadi kesalahan saat mengambil data motif"
@@ -84,7 +84,7 @@ def get_motif_detail(motif_id):
         }), 200
 
     except Exception:
-        logger.exception("Gagal mengambil detail motif")
+        logger.error("Gagal mengambil detail motif")
         return jsonify({
             "status": "error",
             "message": "Terjadi kesalahan saat mengambil detail motif"
@@ -118,7 +118,7 @@ def search_motifs():
         }), 200
 
     except Exception:
-        logger.exception("Gagal mencari motif")
+        logger.error("Gagal mencari motif")
         return jsonify({
             "status": "error",
             "message": "Terjadi kesalahan saat mencari motif"

@@ -22,6 +22,7 @@ void main() {
           'user_metadata': {'nama': 'Nara Putri'},
         };
         final visited = <String>[];
+        final scopes = <String?>[];
         final authHttp = MockClient((request) async {
           final path = request.url.path;
           visited.add(path);
@@ -45,6 +46,7 @@ void main() {
               expect(request.url.queryParameters['grant_type'], 'password');
               expect(jsonDecode(request.body)['password'], password);
             case '/auth/v1/logout':
+              scopes.add(request.url.queryParameters['scope']);
               return http.Response('', 204);
             default:
               fail('Unexpected authentication request: $path');
@@ -113,7 +115,11 @@ void main() {
 
         await auth.updateName('Nama setelah diedit');
         expect(ProfileStore.instance.name, 'Nama setelah diedit');
+        await auth.logoutOthers();
+        expect(scopes, ['others']);
+        expect(auth.loggedIn, isTrue);
         await auth.logout();
+        expect(scopes, ['others', 'local']);
         expect(auth.loggedIn, isFalse);
         expect(ProfileStore.instance.name, isEmpty);
 

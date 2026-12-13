@@ -2,7 +2,7 @@
 import logging
 import os
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.exceptions import RequestEntityTooLarge
 
@@ -46,6 +46,14 @@ app.register_blueprint(motif_bp)
 # Mendaftarkan route profile
 app.register_blueprint(profile_bp)
 app.register_blueprint(ai_bp)
+
+
+@app.after_request
+def protect_private_responses(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.blueprint in {"profile", "ai"} or "Authorization" in request.headers:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.errorhandler(RequestEntityTooLarge)

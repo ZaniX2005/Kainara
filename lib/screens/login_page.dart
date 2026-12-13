@@ -99,7 +99,7 @@ class _LoginPageState extends State<LoginPage> {
           lineTop: 485.5,
           controller: _email,
           hint: 'Masukkan email anda',
-          hintOverride: _emptyEmail ? 'Sihlakan isi email anda!' : null,
+          hintOverride: _emptyEmail ? 'Silakan isi email Anda.' : null,
           hintError: _emptyEmail,
           filledError: _invalidEmail,
           icon: 'assets/images/icon_mail.png',

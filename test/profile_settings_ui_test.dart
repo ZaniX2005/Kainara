@@ -102,8 +102,13 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: PerangkatPage()));
     await tester.pumpAndSettle();
-    expect(find.text('Samsung Galaxy S26 Ultra'), findsOneWidget);
-    expect(find.text('Chrome'), findsOneWidget);
+    expect(find.text('Sesi saat ini'), findsOneWidget);
+    await tester.tap(find.text('Keluar dari sesi lain'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keluar dari sesi lain?'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keluar dari sesi lain?'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -157,10 +162,10 @@ void main() {
   });
 }
 
-
 class _ProfileAuth implements AuthStore {
   @override
-  Future<void> updateName(String name) async => ProfileStore.instance.update(name: name);
+  Future<void> updateName(String name) async =>
+      ProfileStore.instance.update(name: name);
 
   @override
   Future<void> updateGender(String gender) async =>

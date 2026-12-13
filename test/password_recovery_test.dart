@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,84 @@ import 'package:kainara/services/password_recovery.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 void main() {
+  PasswordRecovery fixture(MockClient client) => PasswordRecovery(
+    client: client,
+    url: 'https://auth.example.test',
+    publishableKey: 'fixture',
+  );
+  test('HTML from proxy is not a successful recovery request', () async {
+    final recovery = fixture(
+      MockClient((_) async => http.Response('<html>', 200)),
+    );
+    await expectLater(
+      recovery.request('a@example.test'),
+      throwsA(isA<AuthException>()),
+    );
+  });
+  test('cancel invalidates an unfinished OTP verification', () async {
+    final reply = Completer<http.Response>();
+    final recovery = fixture(MockClient((_) => reply.future));
+    final pending = recovery.verify('test@example.test', '000000');
+    await recovery.clear();
+    reply.complete(http.Response('{"access_token":"fixture"}', 200));
+    await expectLater(pending, throwsA(isA<AuthException>()));
+    expect(recovery.verified, isFalse);
+  });
+  test('failed new OTP cannot reuse the old account session', () async {
+    var calls = 0;
+    final recovery = fixture(
+      MockClient(
+        (_) async => ++calls == 1
+            ? http.Response('{"access_token":"fixture"}', 200)
+            : http.Response('{}', 403),
+      ),
+    );
+    await recovery.verify('a@example.test', '000000');
+    await expectLater(
+      recovery.verify('b@example.test', '111111'),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      recovery.updatePassword('Fixture123'),
+      throwsA(isA<AuthException>()),
+    );
+    expect(calls, 2);
+  });
+  test(
+    'malformed success and expired credentials never report an update',
+    () async {
+      var attempts = 0;
+      final recovery = fixture(
+        MockClient((r) async {
+          if (r.method == 'POST') {
+            return http.Response('{"access_token":"fixture"}', 200);
+          }
+          return ++attempts == 1
+              ? http.Response('<html>', 200)
+              : http.Response('{}', 401);
+        }),
+      );
+      await recovery.verify('a@example.test', '000000');
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          recovery.updatePassword('Fixture123'),
+          throwsA(isA<AuthException>()),
+        );
+      }
+      expect(recovery.verified, isFalse);
+    },
+  );
+  test('remote HTTP recovery is blocked before sending', () async {
+    final recovery = PasswordRecovery(
+      url: 'http://example.test',
+      client: MockClient((_) async => fail('unexpected network request')),
+    );
+    await expectLater(
+      recovery.request('a@example.test'),
+      throwsA(isA<AuthException>()),
+    );
+  });
+
   test(
     'recovery requires a verified code before changing a password',
     () async {
@@ -36,7 +115,7 @@ void main() {
               'Bearer fake-recovery-token',
             );
             expect(jsonDecode(request.body)['password'], 'NewPassword1');
-            return http.Response('{}', 200);
+            return http.Response('{"id":"fixture"}', 200);
           case '/auth/v1/logout':
             expect(request.url.queryParameters['scope'], 'local');
             return http.Response('', 204);

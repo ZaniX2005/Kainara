@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import 'package:kainara/data/auth_store.dart';
 import 'package:kainara/screens/forgot_page.dart';
@@ -17,6 +18,9 @@ Future<void> _loadFonts() async {
     ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Poppins-Bold.ttf'));
   await poppins.load();
+  final icons = FontLoader('MaterialIcons')
+    ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+  await icons.load();
   final serif = FontLoader('EBGaramond')
     ..addFont(rootBundle.load('assets/fonts/EBGaramond-SemiBold.ttf'));
   await serif.load();
@@ -45,7 +49,12 @@ Future<void> _setup(
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: AppTheme.light.copyWith(
+        textTheme: AppTheme.light.textTheme.apply(fontFamily: 'Poppins'),
+        primaryTextTheme: AppTheme.light.primaryTextTheme.apply(
+          fontFamily: 'Poppins',
+        ),
+      ),
       home: page,
     ),
   );
@@ -73,7 +82,23 @@ Future<void> _capture(
   }
 }
 
+class _GoldenAuth extends Fake implements AuthStore {
+  @override
+  Future<void> login(String email, String password) async =>
+      throw const AuthException('Login failed', code: 'invalid_credentials');
+  @override
+  Future<void> verify(OtpFlow flow, String code) async =>
+      throw const AuthException('Expired', code: 'otp_expired');
+  @override
+  Future<void> cancelPasswordReset() async {}
+}
+
 void main() {
+  setUp(() {
+    final old = AuthStore.instance;
+    AuthStore.instance = _GoldenAuth();
+    addTearDown(() => AuthStore.instance = old);
+  });
   setUpAll(_loadFonts);
 
   testWidgets('auth header fills the screen without a mock status bar', (
@@ -113,7 +138,7 @@ void main() {
 
   testWidgets('login email filled', (tester) async {
     await _setup(tester, const LoginPage());
-    await tester.enterText(find.byType(TextField).first, 'nama@gmail.com');
+    await tester.enterText(find.byType(TextField).first, 'nama@example.test');
     await _capture(tester, 'login_08_filled');
   });
 
@@ -128,11 +153,12 @@ void main() {
     await _setup(tester, const LoginPage());
     await tester.enterText(
       find.byType(TextField).at(0),
-      'danielle21@gmail.com',
+      'danielle21@example.test',
     );
     await tester.enterText(find.byType(TextField).at(1), 'salah123');
     await tester.tap(find.text('Masuk Akun'));
     await tester.pump();
+    expect(find.text('Email atau password salah.'), findsOneWidget);
     await _capture(tester, 'login_10_wrong_password');
   });
 
@@ -140,7 +166,7 @@ void main() {
     await _setup(tester, const LoginPage());
     await tester.enterText(
       find.byType(TextField).at(0),
-      'danielle21@gmail.com',
+      'danielle21@example.test',
     );
     await tester.enterText(find.byType(TextField).at(1), 'Kainara123');
     await _capture(tester, 'login_11_filled_pass');
@@ -148,13 +174,11 @@ void main() {
 
   testWidgets('login invalid email', (tester) async {
     await _setup(tester, const LoginPage());
-    await tester.enterText(
-      find.byType(TextField).at(0),
-      'tidakada21@gmail.com',
-    );
+    await tester.enterText(find.byType(TextField).at(0), 'format-salah');
     await tester.enterText(find.byType(TextField).at(1), 'Kainara123');
     await tester.tap(find.text('Masuk Akun'));
     await tester.pump();
+    expect(find.text('Email yang Anda masukkan tidak valid'), findsOneWidget);
     await _capture(tester, 'login_12_invalid_email');
   });
 
@@ -174,7 +198,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Danielle');
     await tester.enterText(
       find.byType(TextField).at(1),
-      'Danielle21@gmail.com',
+      'Danielle21@example.test',
     );
     await _capture(tester, 'register_10_name_email');
   });
@@ -184,7 +208,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Danielle');
     await tester.enterText(
       find.byType(TextField).at(1),
-      'Danielle21@gmail.com',
+      'Danielle21@example.test',
     );
     await tester.enterText(find.byType(TextField).at(2), 'Kainara123');
     await _capture(tester, 'register_11_hidden');
@@ -195,11 +219,15 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Danielle');
     await tester.enterText(
       find.byType(TextField).at(1),
-      'Danielle21@gmail.com',
+      'Danielle21@example.test',
     );
     await tester.enterText(find.byType(TextField).at(2), 'Kainara123');
     await tester.tapAt(const Offset(334, 624));
     await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).at(2)).obscureText,
+      isFalse,
+    );
     await _capture(tester, 'register_12_visible');
   });
 
@@ -208,7 +236,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Danielle');
     await tester.enterText(
       find.byType(TextField).at(1),
-      'Danielle21@gmail.com',
+      'Danielle21@example.test',
     );
     await tester.enterText(find.byType(TextField).at(2), '12345');
     await tester.tap(find.text('Daftar'));
@@ -223,9 +251,10 @@ void main() {
 
   testWidgets('forgot error', (tester) async {
     await _setup(tester, const ForgotPage());
-    await tester.enterText(find.byType(TextField).first, 'kainara@gmail.com');
+    await tester.enterText(find.byType(TextField).first, 'format-salah');
     await tester.tap(find.text('Kirim kode'));
     await tester.pump();
+    expect(find.text('Masukkan alamat email yang valid.'), findsOneWidget);
     await _capture(tester, 'forgot_05_error');
   });
 
@@ -233,7 +262,7 @@ void main() {
     await _setup(tester, const ForgotPage());
     await tester.enterText(
       find.byType(TextField).first,
-      'danielle21@gmail.com',
+      'danielle21@example.test',
     );
     await _capture(tester, 'forgot_06_filled');
   });
@@ -259,6 +288,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Verifikasi kode'));
     await tester.pump();
+    expect(find.text('Kode salah atau sudah kedaluwarsa.'), findsOneWidget);
     await _capture(tester, 'otp_09_wrong');
   });
 
@@ -272,6 +302,7 @@ void main() {
 
   testWidgets('verified', (tester) async {
     await _setup(tester, const VerifiedPage());
+    expect(find.byType(TextFormField), findsNWidgets(2));
     await _capture(
       tester,
       'otp_10_verified',

@@ -33,7 +33,7 @@ void main() {
             saves++;
             expect(jsonDecode(request.body)['password'], 'example123');
             if (saves == 1) return http.Response('{}', 422);
-            return http.Response('{}', 200);
+            return http.Response('{"id":"fixture"}', 200);
           case '/auth/v1/logout':
             return http.Response('{}', 200);
           default:

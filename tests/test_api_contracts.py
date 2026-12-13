@@ -121,6 +121,12 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json()["status"], "not_ready")
 
+    def test_private_endpoints_disable_response_caching(self):
+        for path in ("/api/profile/me", "/api/ai/status"):
+            response = self.client.get(path)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+
     def test_wsgi_entrypoint_exports_flask_app(self):
         import wsgi
 

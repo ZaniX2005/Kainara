@@ -34,9 +34,22 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSaveLoginInfo(bool value) {
-    if (saveLoginInfo == value) return;
-    saveLoginInfo = value;
-    notifyListeners();
+  Future<void> Function(bool)? _persist;
+  bool _saving = false;
+  void bindLoginStorage(bool enabled, Future<void> Function(bool) persist) {
+    saveLoginInfo = enabled;
+    _persist = persist;
+  }
+
+  Future<void> setSaveLoginInfo(bool value) async {
+    if (_saving || saveLoginInfo == value) return;
+    _saving = true;
+    try {
+      if (_persist != null) await _persist!(value);
+      saveLoginInfo = value;
+      notifyListeners();
+    } finally {
+      _saving = false;
+    }
   }
 }

@@ -18,7 +18,9 @@ class PengaturanPage extends StatelessWidget {
     try {
       await AuthStore.instance.logout();
     } catch (error) {
-      if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
+      if (context.mounted) {
+        _accountMessage(context, AuthStore.errorMessage(error));
+      }
     }
   }
 
@@ -463,7 +465,18 @@ class PrivasiPage extends StatelessWidget {
                     chevron: false,
                     trailing: KSwitch(
                       value: settings.saveLoginInfo,
-                      onChanged: settings.setSaveLoginInfo,
+                      onChanged: (value) async {
+                        try {
+                          await settings.setSaveLoginInfo(value);
+                        } catch (_) {
+                          if (context.mounted) {
+                            _accountMessage(
+                              context,
+                              'Pengaturan sesi gagal disimpan.',
+                            );
+                          }
+                        }
+                      },
                     ),
                   ),
                 ],
@@ -472,7 +485,7 @@ class PrivasiPage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
                   tr(
-                    'Semua info login yang disimpan untuk akun ini akan dihapus jika pengaturan ini dinonaktifkan.',
+                    'Jika dinonaktifkan, sesi di perangkat ini tidak disimpan. Anda perlu masuk lagi saat aplikasi dimulai ulang.',
                   ),
                   style: AppText.sans(11, color: Colors.black54, height: 1.5),
                 ),
@@ -540,38 +553,12 @@ class KeamananPage extends StatelessWidget {
           SettingsCard(
             children: [
               SettingsTile(
-                icon: Icons.warning_amber_rounded,
-                title: tr('Peringatan Keamanan'),
-                subtitle: tr('Aktivitas akun selama 7 hari terakhir'),
-                onTap: () => showDialog(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    backgroundColor: Colors.white,
-                    title: Text(
-                      tr('Peringatan Keamanan'),
-                      style: AppText.serif(20, color: AppColors.maroon),
-                    ),
-                    content: Text(
-                      tr(
-                        'Pemeriksaan aktivitas memerlukan layanan akun dan belum tersedia dalam mode demo.',
-                      ),
-                      style: AppText.sans(
-                        13,
-                        color: AppColors.dark,
-                        height: 1.5,
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          tr('Tutup'),
-                          style: AppText.serif(16, color: AppColors.maroon),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                icon: Icons.mail_outline,
+                title: tr('Verifikasi email'),
+                subtitle: ProfileStore.instance.verified
+                    ? 'Email terverifikasi'
+                    : 'Email belum terverifikasi',
+                onTap: () => context.push('/pengaturan/akun'),
               ),
               SettingsTile(
                 icon: Icons.smartphone,
@@ -621,14 +608,29 @@ class PasswordEmailPage extends StatelessWidget {
                       );
                       if (v == null) return;
                       if (!AuthStore.validEmail(v)) {
-                        if (context.mounted) _accountMessage(context, 'Masukkan alamat email yang valid.');
+                        if (context.mounted) {
+                          _accountMessage(
+                            context,
+                            'Masukkan alamat email yang valid.',
+                          );
+                        }
                         return;
                       }
                       try {
                         await AuthStore.instance.updateEmail(v);
-                        if (context.mounted) _accountMessage(context, 'Periksa email untuk konfirmasi perubahan.');
+                        if (context.mounted) {
+                          _accountMessage(
+                            context,
+                            'Periksa email untuk konfirmasi perubahan.',
+                          );
+                        }
                       } catch (error) {
-                        if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
+                        if (context.mounted) {
+                          _accountMessage(
+                            context,
+                            AuthStore.errorMessage(error),
+                          );
+                        }
                       }
                     },
                   ),
@@ -645,14 +647,26 @@ class PasswordEmailPage extends StatelessWidget {
                       );
                       if (v == null) return;
                       if (!AuthStore.validPassword(v)) {
-                        if (context.mounted) _accountMessage(context, 'Password minimal 6 karakter dan mengandung angka.');
+                        if (context.mounted) {
+                          _accountMessage(
+                            context,
+                            'Password minimal 6 karakter dan mengandung angka.',
+                          );
+                        }
                         return;
                       }
                       try {
                         await AuthStore.instance.updatePassword(v);
-                        if (context.mounted) _accountMessage(context, 'Password diperbarui.');
+                        if (context.mounted) {
+                          _accountMessage(context, 'Password diperbarui.');
+                        }
                       } catch (error) {
-                        if (context.mounted) _accountMessage(context, AuthStore.errorMessage(error));
+                        if (context.mounted) {
+                          _accountMessage(
+                            context,
+                            AuthStore.errorMessage(error),
+                          );
+                        }
                       }
                     },
                   ),
@@ -676,143 +690,81 @@ class PerangkatPage extends StatefulWidget {
 }
 
 class _PerangkatPageState extends State<PerangkatPage> {
-  bool _otherDeviceActive = true;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget deviceCard({
-      required IconData icon,
-      required String name,
-      required String app,
-      required Widget trailing,
-    }) {
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFF1E4DA)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
+  bool _busy = false;
+  Future<void> _confirm() async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Keluar dari sesi lain?'),
+        content: const Text(
+          'Sesi ini tetap aktif. Sesi lain dapat tetap digunakan sampai token aksesnya kedaluwarsa.',
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: kIconBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFF0DCC0)),
-              ),
-              child: Icon(icon, size: 26, color: AppColors.goldDeep),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: AppText.sans(
-                      14,
-                      color: Colors.black,
-                      weight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(app, style: AppText.sans(11, color: Colors.black54)),
-                  const SizedBox(height: 3),
-                  Text(
-                    tr('26 Oktober 2025 08.56 WIB'),
-                    style: AppText.sans(10, color: Colors.black38),
-                  ),
-                ],
-              ),
-            ),
-            trailing,
-          ],
-        ),
-      );
-    }
-
-    return SettingsScaffold(
-      title: tr('Kelola Perangkat'),
-      background: kBgGreen,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 40, 20, 40),
-        children: [
-          SectionLabel(tr('Perangkat saat ini')),
-          deviceCard(
-            icon: Icons.smartphone,
-            name: 'Samsung Galaxy S26 Ultra',
-            app: tr('Aplikasi'),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9F8EF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF9ED9B5)),
-              ),
-              child: Text(
-                tr('Aktif'),
-                style: AppText.sans(
-                  11,
-                  color: const Color(0xFF1E8E4F),
-                  weight: FontWeight.w600,
-                ),
-              ),
-            ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Batal'),
           ),
-          if (_otherDeviceActive) ...[
-            const SizedBox(height: 26),
-            SectionLabel(tr('Perangkat lain tempat anda masuk')),
-            deviceCard(
-              icon: Icons.language,
-              name: 'Chrome',
-              app: 'Kainara web',
-              trailing: TextButton(
-                onPressed: () async {
-                  final ok = await confirmDialog(
-                    context,
-                    title: tr('Keluar dari perangkat'),
-                    message: '${tr('Keluarkan akun Anda dari')} Chrome?',
-                    ok: tr('Keluar'),
-                  );
-                  if (ok && mounted) {
-                    setState(() => _otherDeviceActive = false);
-                  }
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFE11D48),
-                  backgroundColor: const Color(0xFFFFF0F1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: Text(
-                  tr('Keluar'),
-                  style: AppText.sans(
-                    11,
-                    color: const Color(0xFFE11D48),
-                    weight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Keluar dari sesi lain'),
+          ),
         ],
       ),
     );
+    if (!mounted || confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      await AuthStore.instance.logoutOthers();
+      if (mounted) {
+        _accountMessage(
+          context,
+          'Permintaan keluar dari sesi lain telah dikirim.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _accountMessage(context, AuthStore.errorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
+
+  @override
+  Widget build(BuildContext context) => SettingsScaffold(
+    title: tr('Perangkat Anda'),
+    background: kBgGreen,
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
+      children: [
+        SettingsCard(
+          children: [
+            SettingsTile(
+              icon: Icons.smartphone,
+              title: 'Sesi saat ini',
+              subtitle: 'KaiNara di perangkat ini',
+              chevron: false,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Jika Anda pernah masuk di perangkat lain, Anda dapat mengakhiri semua sesi lain tanpa keluar dari sesi ini.',
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: _busy ? null : _confirm,
+          child: Text(_busy ? 'Memproses...' : 'Keluar dari sesi lain'),
+        ),
+      ],
+    ),
+  );
 }
 
-
 void _accountMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(message))));
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(tr(message))));
 }

@@ -75,18 +75,20 @@ class KainaraApi {
     }
 
     final uri = _uri(path, query);
-    final http.Response response;
-    if (method == 'GET') {
-      response = await _client
-          .get(uri, headers: headers)
-          .timeout(const Duration(seconds: 15));
-    } else if (method == 'PUT') {
-      response = await _client
-          .put(uri, headers: headers, body: jsonEncode(payload))
-          .timeout(const Duration(seconds: 15));
-    } else {
-      throw ArgumentError.value(method, 'method', 'Unsupported HTTP method');
+    if (!safeApiUri(uri)) {
+      throw const KainaraApiException(0, 'Alamat layanan tidak aman.');
     }
+    if (accessToken != null && accessToken.trim().isEmpty) {
+      throw const KainaraApiException(401, 'Silakan masuk kembali.');
+    }
+    final request = http.Request(method, uri)
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    if (payload != null) request.bodyBytes = utf8.encode(jsonEncode(payload));
+    final response = await _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 15));
 
     if (kDebugMode) {
       // Never log URLs, identifiers, headers or response bodies.
@@ -99,16 +101,15 @@ class KainaraApi {
       debugPrint('KaiNara HTTP $method $route ${response.statusCode}');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      String? message;
-      try {
-        final value = _decode(utf8.decode(response.bodyBytes))['message'];
-        if (value is String) message = value;
-      } on FormatException {
-        // Reverse proxies can respond with HTML during an outage.
-      }
       throw KainaraApiException(
         response.statusCode,
-        message ?? 'Permintaan ke server gagal',
+        switch (response.statusCode) {
+          401 => 'Sesi berakhir. Silakan masuk kembali.',
+          403 => 'Akses ditolak.',
+          404 => 'Data tidak ditemukan.',
+          429 => 'Terlalu banyak permintaan. Coba lagi nanti.',
+          _ => 'Permintaan ke server gagal.',
+        },
       );
     }
     return _decode(utf8.decode(response.bodyBytes));
