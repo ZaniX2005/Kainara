@@ -145,7 +145,13 @@ class _RiwayatPageState extends State<RiwayatPage> {
         contentPadding: const EdgeInsets.all(12),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: r.image.isEmpty
+          child: r.skinColor != null
+              ? ColoredBox(
+                  key: const Key('history-skin-color'),
+                  color: Color(r.skinColor!),
+                  child: const SizedBox.square(dimension: 48),
+                )
+              : r.image.isEmpty
               ? Container(
                   width: 48,
                   height: 48,

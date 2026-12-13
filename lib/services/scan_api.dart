@@ -130,7 +130,7 @@ class ScanHistory {
   final SupabaseClient client;
   static const _timeout = Duration(seconds: 15);
   static const _columns =
-      'id,tipe,motif_id,skintone_id,hasil,created_at,motif:motifs(nama,gambar_url)';
+      'id,tipe,motif_id,skintone_id,hasil,created_at,motif:motifs(nama,gambar_url),tone:skintones(nama,hex_color)';
 
   Future<List<SkinChoice>> palette() async {
     final rows = await client

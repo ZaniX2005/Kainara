@@ -45,6 +45,7 @@ class ScanRecord {
     required this.colors,
     this.motifId,
     this.skinId,
+    this.skinColor,
     this.skinLabel = '',
     this.image = '',
     this.createdAt,
@@ -53,6 +54,21 @@ class ScanRecord {
   final String id, name, detail, note, image;
   final String? motifId, skinId;
   final String skinLabel;
+  final int? skinColor;
+
+  static final _hex = RegExp(
+    r'#(?:[a-fA-F0-9]{8}|[a-fA-F0-9]{6}|[a-fA-F0-9]{3})\b|\b(?:0x)?[a-fA-F0-9]{6}\b',
+    caseSensitive: false,
+  );
+  static String _description(dynamic value) =>
+      _text(value)
+          .replaceAll(_hex, '')
+          .replaceAll(RegExp(r'\(\s*\)|\[\s*\]'), '')
+          .trim();
+  static int? _oldColor(dynamic value) {
+    final match = RegExp(r'#?([a-fA-F0-9]{6})\b').firstMatch(_text(value));
+    return match == null ? null : 0xff000000 | int.parse(match[1]!, radix: 16);
+  }
 
   final DateTime? createdAt;
   final ScanKind kind;
@@ -106,7 +122,10 @@ class ScanRecord {
         name: _text(motif['nama']),
         detail: _text(motif['daerah_asal']),
         note: _strings(data['visual_characteristics']).join(' · '),
-        colors: _strings(data['dominant_colors']),
+        colors: _strings(data['dominant_colors'])
+            .map(_description)
+            .where((c) => c.isNotEmpty)
+            .toList(),
       );
     }
     if (data['analysis_status'] == 'no_skin') {
@@ -160,9 +179,13 @@ class ScanRecord {
       kind: kind,
       name: tone.name,
       skinId: tone.id,
-      detail: _text(data['estimated_skin_color']),
-      note: _text(data['recommendation_explanation']),
-      colors: _strings(data['recommended_tapis_colors']),
+      skinColor: tone.color,
+      detail: _description(data['estimated_skin_color']),
+      note: _description(data['recommendation_explanation']),
+      colors: _strings(data['recommended_tapis_colors'])
+          .map(_description)
+          .where((c) => c.isNotEmpty)
+          .toList(),
       recommendations: _motifs(data['recommended_tapis_motifs']),
     );
   }
@@ -174,6 +197,7 @@ class ScanRecord {
     if (motifId != null) 'motif_id': motifId,
     if (kind == ScanKind.skintone && skinId != null) 'skintone_id': skinId,
     'hasil': {
+      if (skinColor != null) 'warna_rgb': skinColor! & 0xffffff,
       if (kind == ScanKind.skintone && skinLabel.isNotEmpty)
         'warna_pilihan': skinLabel,
       'nama': name,
@@ -194,7 +218,19 @@ class ScanRecord {
     final result = raw is Map ? raw : const {};
     final m = row['motif'];
     final motif = m is Map ? m : const {};
-    final name = _text(result['nama']);
+    final skin = kind == ScanKind.skintone;
+    final tone = row['tone'];
+    final palette = tone is Map ? tone : const {};
+    final rgb = result['warna_rgb'];
+    final label = _description(result['warna_pilihan']);
+    final original = skin
+        ? _description(result['nama'])
+        : _text(result['nama']);
+    final name = skin && label.isNotEmpty
+        ? label
+        : skin && original.isEmpty
+        ? _text(palette['nama'])
+        : original;
     final url = Uri.tryParse(_text(motif['gambar_url']));
     return ScanRecord(
       id: row['id'] as String,
@@ -202,7 +238,13 @@ class ScanRecord {
       createdAt: DateTime.tryParse(_text(row['created_at']))?.toLocal(),
       motifId: row['motif_id'] as String?,
       skinId: row['skintone_id'] as String?,
-      skinLabel: _text(result['warna_pilihan']),
+      skinColor: !skin
+          ? null
+          : rgb is int && rgb >= 0 && rgb <= 0xffffff
+          ? 0xff000000 | rgb
+          : _oldColor(palette['hex_color']) ??
+                _oldColor(result['detail']) ??
+                _oldColor(result['nama']),
       name: name.isNotEmpty
           ? name
           : _text(motif['nama']).isNotEmpty
@@ -210,12 +252,15 @@ class ScanRecord {
           : kind == ScanKind.motif
           ? 'Motif Tapis'
           : 'Warna kulit',
-      detail: _text(result['detail']),
-      note: _text(result['catatan']),
+      detail: skin ? _description(result['detail']) : _text(result['detail']),
+      note: skin ? _description(result['catatan']) : _text(result['catatan']),
       image: url != null && url.scheme == 'https' && url.host.isNotEmpty
           ? url.toString()
           : '',
-      colors: _strings(result['warna']),
+      colors: _strings(result['warna'])
+          .map(_description)
+          .where((c) => c.isNotEmpty)
+          .toList(),
       recommendations: _motifs(result['rekomendasi']),
     );
   }

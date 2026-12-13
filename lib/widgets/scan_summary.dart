@@ -27,7 +27,23 @@ Future<void> showScanSummary(
               isSkin ? 'Perkiraan warna kulit' : 'Hasil scan motif',
               style: AppText.sans(13, color: AppColors.maroon),
             ),
-            Text(record.name, style: AppText.serif(26, color: AppColors.dark)),
+            Row(
+              children: [
+                if (record.skinColor != null) ...[
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Color(record.skinColor!),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(
+                    record.name,
+                    style: AppText.serif(26, color: AppColors.dark),
+                  ),
+                ),
+              ],
+            ),
             if (record.skinLabel.isNotEmpty)
               Text('Pilihan kamu: ${record.skinLabel}'),
             if (record.detail.isNotEmpty) Text(record.detail),

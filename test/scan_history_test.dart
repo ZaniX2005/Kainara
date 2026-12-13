@@ -104,6 +104,7 @@ void main() {
     'image_quality': 'acceptable',
     'category_definitions_validated': true,
     'skin_tone_category': 'medium',
+    'estimated_skin_color': 'Cokelat muda (#D9A877)',
     'lighting_quality': 'neutral',
     'uncertainty': 'low',
     'matched_skintone': {
@@ -348,6 +349,24 @@ void main() {
       },
     );
   }
+  test('history uses the original color and supports older skin records', () {
+    final row = records.last.toRow('owner');
+    row['tone'] = {'hex_color': '#FFFFFF'};
+    expect(ScanRecord.fromRow(row).skinColor, 0xffd9a877);
+    row['hasil'] = {
+      'nama': 'Sedang',
+      'detail': '#ABCDEF',
+      'warna_pilihan': 'Sawo Muda',
+    };
+    final old = ScanRecord.fromRow(row);
+    expect(old.name, 'Sawo Muda');
+    expect(old.skinColor, 0xffffffff);
+    expect(old.detail, isEmpty);
+    row.remove('tone');
+    expect(ScanRecord.fromRow(row).skinColor, 0xffabcdef);
+    row['hasil'] = {'nama': 'Sedang'};
+    expect(ScanRecord.fromRow(row).skinColor, isNull);
+  });
   testWidgets('history switches tabs and opens stored details', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: RiwayatPage(load: () async => records)),
@@ -357,8 +376,16 @@ void main() {
     await tester.tap(find.text('Skintone'));
     await tester.pumpAndSettle();
     expect(find.text('Kapal'), findsNothing);
+    expect(
+      tester
+          .widget<ColoredBox>(find.byKey(const Key('history-skin-color')))
+          .color,
+      const Color(0xffd9a877),
+    );
+    expect(find.textContaining('#D9A877'), findsNothing);
     await tester.tap(find.text('Sawo Muda'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('#D9A877'), findsNothing);
     expect(find.text('Emas'), findsOneWidget);
   });
 }
