@@ -81,6 +81,57 @@ void main() {
       expect(loaded.map((e) => e.id), records.map((e) => e.id));
     },
   );
+  test('missing timestamp does not hide older scans', () {
+    final row = records.first.toRow('owner');
+    final restored = ScanRecord.fromRow(row);
+    expect(restored.createdAt, isNull);
+    expect(restored.name, 'Kapal');
+  });
+
+  for (final visible in [true, false]) {
+    test(
+      'duplicate save requires matching owner and scan id, visible=$visible',
+      () async {
+        final record = records.first;
+        var checks = 0;
+        final client = SupabaseClient(
+          'https://example.invalid',
+          'test',
+          httpClient: MockClient((r) async {
+            const headers = {'content-type': 'application/json'};
+            if (r.method == 'POST') {
+              expect(jsonDecode(r.body)['id'], record.id);
+              return http.Response(
+                '{"code":"23505","message":"duplicate"}',
+                409,
+                request: r,
+                headers: headers,
+              );
+            }
+            checks++;
+            expect(r.url.queryParameters['user_id'], 'eq.owner');
+            expect(r.url.queryParameters['id'], 'eq.${record.id}');
+            return http.Response(
+              jsonEncode([
+                if (visible) {'id': record.id},
+              ]),
+              200,
+              request: r,
+              headers: headers,
+            );
+          }),
+        );
+        addTearDown(client.dispose);
+        final attempt = ScanHistory(client).save('owner', record);
+        if (visible) {
+          await attempt;
+        } else {
+          await expectLater(attempt, throwsA(isA<PostgrestException>()));
+        }
+        expect(checks, 1);
+      },
+    );
+  }
   testWidgets('history switches tabs and opens stored details', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: RiwayatPage(load: () async => records)),

@@ -11,7 +11,6 @@ import 'screens/scan_page.dart';
 import 'screens/outfit_pick_page.dart';
 import 'screens/share_outfit_page.dart';
 import 'screens/riwayat_page.dart';
-import 'screens/scan_result_page.dart';
 import 'screens/profil_page.dart';
 import 'screens/settings_pages.dart';
 import 'screens/login_page.dart';
@@ -65,11 +64,8 @@ final router = GoRouter(
         ),
         GoRoute(
           path: '/scan-result/:id',
-          builder: (_, state) => ScanResultPage(
-            id: state.pathParameters['id']!,
-            accuracy:
-                int.tryParse(state.uri.queryParameters['acc'] ?? '') ?? 98,
-          ),
+          redirect: (_, state) =>
+              '/motif/${Uri.encodeComponent(state.pathParameters['id']!)}',
         ),
         GoRoute(
           path: '/outfit-pick',

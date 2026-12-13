@@ -118,7 +118,7 @@ class ScanRecord {
     return ScanRecord(
       id: row['id'] as String,
       kind: kind,
-      createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+      createdAt: DateTime.tryParse(_text(row['created_at']))?.toLocal(),
       motifId: row['motif_id'] as String?,
       name: name.isNotEmpty
           ? name
