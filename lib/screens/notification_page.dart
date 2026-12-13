@@ -6,45 +6,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/asset_img.dart';
 
-enum NotifType { motif, outfit, scan }
-
-enum NotifGroup { today, yesterday, earlier }
-
-class NotifItem {
-  const NotifItem({
-    required this.id,
-    required this.type,
-    required this.group,
-    required this.time,
-    required this.title,
-    required this.body,
-    required this.action,
-    this.unread = false,
-    this.thumbAsset,
-  });
-
-  final String id;
-  final NotifType type;
-  final NotifGroup group;
-  final String time;
-  final String title;
-  final String body;
-  final String action;
-  final bool unread;
-  final String? thumbAsset;
-
-  NotifItem copyWith({bool? unread}) => NotifItem(
-    id: id,
-    type: type,
-    group: group,
-    time: time,
-    title: title,
-    body: body,
-    action: action,
-    unread: unread ?? this.unread,
-    thumbAsset: thumbAsset,
-  );
-}
+import '../data/notification_store.dart';
+export '../data/notification_store.dart' show NotifItem, NotifGroup, NotifType;
 
 extension on NotifType {
   String get label => switch (this) {
@@ -80,56 +43,6 @@ extension on NotifGroup {
   };
 }
 
-const _demoItems = <NotifItem>[
-  NotifItem(
-    id: '1',
-    type: NotifType.motif,
-    group: NotifGroup.today,
-    time: '10 menit lalu',
-    title: 'Motif Baru: Tapis Raja Tunggal',
-    body: 'Arsip tenun benang emas kuno asal Pepadun Abung telah ditambahkan ke ensiklopedia.',
-    action: 'Buka detail',
-    unread: true,
-  ),
-  NotifItem(
-    id: '2',
-    type: NotifType.outfit,
-    group: NotifGroup.today,
-    time: '1 jam lalu',
-    title: 'Inspirasi Gaya: Blazer Velvet & Selendang Cucuk Andak',
-    body: 'Paduan semi-formal elegan untuk agenda resepsi & pesta malam.',
-    action: 'Lihat outfit',
-    unread: true,
-  ),
-  NotifItem(
-    id: '3',
-    type: NotifType.scan,
-    group: NotifGroup.today,
-    time: '3 jam lalu',
-    title: 'Hasil Scan Tersimpan: Tapis Jung Sarat Cucuk Mas',
-    body: 'Deteksi sulaman emas selesai. Analisis ragam hias & nilai adat sudah siap ditinjau.',
-    action: 'Buka detail',
-  ),
-  NotifItem(
-    id: '4',
-    type: NotifType.outfit,
-    group: NotifGroup.yesterday,
-    time: 'Kemarin, 14:20',
-    title: 'Padanan Populer: Kebaya Modern & Tapis Balak Saibatin',
-    body: 'Banyak disukai untuk acara sakral adat Saibatin. Cek kombinasi warna velvet marun dan emas pada kebaya ini.',
-    action: 'Buka detail',
-  ),
-  NotifItem(
-    id: '5',
-    type: NotifType.motif,
-    group: NotifGroup.earlier,
-    time: 'Minggu lalu',
-    title: 'Motif Baru: Sasab Emas',
-    body: 'Arsip motif Sasab Emas dari Lampung Barat telah ditambahkan ke ensiklopedia.',
-    action: 'Buka detail',
-  ),
-];
-
 enum _Filter { all, motif, outfit }
 
 class NotificationPage extends StatefulWidget {
@@ -143,7 +56,34 @@ class NotificationPage extends StatefulWidget {
 }
 
 class _NotificationPageState extends State<NotificationPage> {
-  late List<NotifItem> _items = List.of(widget.items ?? _demoItems);
+  final store = NotificationStore.instance;
+  late List<NotifItem> _items = List.of(widget.items ?? store.items);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.items == null) {
+      store.addListener(_sync);
+      Future.microtask(store.refresh);
+    }
+  }
+
+  void _sync() => setState(() => _items = store.items);
+  @override
+  void dispose() {
+    store.removeListener(_sync);
+    super.dispose();
+  }
+
+  Future<void> _save(Iterable<String> ids) async {
+    if (widget.items != null) return;
+    if (!await store.markRead(ids) && mounted) {
+      _sync();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Status baca belum tersimpan.')),
+      );
+    }
+  }
+
   _Filter _filter = _Filter.all;
 
   bool _matches(NotifItem item) => switch (_filter) {
@@ -161,12 +101,14 @@ class _NotificationPageState extends State<NotificationPage> {
   bool get _hasUnread => _items.any((item) => item.unread);
 
   void _markAllRead() {
+    _save(_items.map((i) => i.id));
     setState(
       () => _items = [for (final item in _items) item.copyWith(unread: false)],
     );
   }
 
   void _open(NotifItem item) {
+    _save([item.id]);
     setState(() {
       _items = [
         for (final current in _items)
@@ -176,8 +118,13 @@ class _NotificationPageState extends State<NotificationPage> {
     if (widget.onOpen != null) {
       widget.onOpen!(item);
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Membuka: ${item.title}')));
+      final parts = item.id.split(':');
+      final id = Uri.encodeComponent(parts.length == 3 ? parts[1] : item.id);
+      context.push(switch (item.type) {
+        NotifType.motif => '/motif/$id',
+        NotifType.outfit => '/outfit-pick?id=$id',
+        NotifType.scan => '/riwayat',
+      });
     }
   }
 
@@ -302,19 +249,34 @@ class _NotificationPageState extends State<NotificationPage> {
                   ),
                 ),
                 Expanded(
-                  child: children.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Belum ada notifikasi',
-                            style: AppText.sans(
-                              13,
-                              color: const Color(0xFF8E8E8E),
-                            ),
+                  child:
+                      widget.items == null && store.loading && children.isEmpty
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: widget.items == null
+                              ? store.refresh
+                              : () async {},
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            children: [
+                              if (widget.items == null && store.failed)
+                                TextButton(
+                                  onPressed: store.refresh,
+                                  child: const Text(
+                                    'Gagal memuat notifikasi. Coba lagi',
+                                  ),
+                                )
+                              else if (children.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.all(32),
+                                  child: Center(
+                                    child: Text('Belum ada notifikasi'),
+                                  ),
+                                ),
+                              ...children,
+                            ],
                           ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          children: children,
                         ),
                 ),
               ],

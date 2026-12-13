@@ -1,3 +1,5 @@
+import '../data/notification_store.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
@@ -21,6 +23,14 @@ class RiwayatPage extends StatefulWidget {
 }
 
 class _RiwayatPageState extends State<RiwayatPage> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.load == null) {
+      Future.microtask(NotificationStore.instance.refresh);
+    }
+  }
+
   int _tab = 0; // 0 = Motif, 1 = Skintone
   bool _searching = false;
   final _q = TextEditingController();
@@ -206,10 +216,13 @@ class _RiwayatPageState extends State<RiwayatPage> {
                   });
                 }),
                 const SizedBox(width: 10),
-                _iconBtn(
-                  Icons.notifications_none,
-                  () => context.push('/notifikasi'),
-                  dot: true,
+                ListenableBuilder(
+                  listenable: NotificationStore.instance,
+                  builder: (_, _) => _iconBtn(
+                    Icons.notifications_none,
+                    () => context.push('/notifikasi'),
+                    dot: NotificationStore.instance.unread,
+                  ),
                 ),
               ],
             ),

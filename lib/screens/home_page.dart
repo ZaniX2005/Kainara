@@ -1,3 +1,5 @@
+import '../data/notification_store.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +74,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refresh() async {
     await Future.wait([
+      NotificationStore.instance.refresh(),
       _motifStore.load(refresh: true),
       _outfitStore.load(refresh: true),
     ]);
@@ -540,13 +543,18 @@ class _HomePageState extends State<HomePage> {
           Positioned(
             top: 3,
             right: -2,
-            child: Container(
-              width: 9,
-              height: 9,
-              decoration: const BoxDecoration(
-                color: AppColors.maroon,
-                shape: BoxShape.circle,
-              ),
+            child: ListenableBuilder(
+              listenable: NotificationStore.instance,
+              builder: (_, _) => NotificationStore.instance.unread
+                  ? Container(
+                      width: 9,
+                      height: 9,
+                      decoration: const BoxDecoration(
+                        color: AppColors.maroon,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
         ],
