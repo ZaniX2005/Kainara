@@ -44,6 +44,19 @@ class ScanRecord {
     }
     final id = const Uuid().v4();
     if (kind == ScanKind.motif) {
+      final reason = switch (data['classification_status']) {
+        'non_tapis' || 'irrelevant' =>
+          'Kain Tapis belum terdeteksi. Ambil foto permukaan kain saja.',
+        'ambiguous' || 'unknown' => 'Motif belum bisa dibedakan. Foto satu pola lengkap beserta tepi sulamannya.',
+        'needs_retake' => 'Foto kurang jelas. Ratakan kain dan fokuskan kamera tanpa pantulan cahaya.',
+        _ => null,
+      };
+      if (reason != null) throw ScanFailure(reason);
+      if (data['uncertainty'] == 'high') {
+        throw const ScanFailure(
+          'Hasil motif masih meragukan. Coba foto pola dari jarak berbeda.',
+        );
+      }
       final motif = data['motif'];
       if (data['classification_status'] != 'identified' ||
           data['image_quality'] != 'clear' ||
@@ -62,6 +75,26 @@ class ScanRecord {
         detail: _text(motif['daerah_asal']),
         note: _strings(data['visual_characteristics']).join(' · '),
         colors: _strings(data['dominant_colors']),
+      );
+    }
+    if (data['analysis_status'] == 'no_skin') {
+      throw const ScanFailure(
+        'Area kulit belum terdeteksi. Foto bagian dalam lengan tanpa wajah.',
+      );
+    }
+    final advice = switch (data['lighting_quality']) {
+      'underexposed' =>
+        'Foto terlalu gelap. Dekati jendela dan hindari bayangan.',
+      'overexposed' =>
+        'Foto terlalu terang. Hindari sinar langsung dan matikan lampu kilat.',
+      'color_cast' =>
+        'Warna cahaya memengaruhi foto. Gunakan cahaya alami tanpa filter.',
+      _ => null,
+    };
+    if (advice != null) throw ScanFailure(advice);
+    if (data['uncertainty'] == 'high') {
+      throw const ScanFailure(
+        'Perkiraan belum meyakinkan. Foto ulang lengan dengan cahaya alami yang merata.',
       );
     }
     final name = switch (data['skin_tone_category']) {

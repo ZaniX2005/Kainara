@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,71 @@ void main() {
     'skin_tone_category': 'medium',
     'recommended_tapis_colors': ['Emas'],
   };
+  for (final kind in ScanKind.values) {
+    test('scan request and validated response for ${kind.name}', () async {
+      final isSkin = kind == ScanKind.skintone;
+      final api = ScanApi(
+        url: 'https://example.invalid',
+        client: MockClient((r) async {
+          if (r.method == 'GET') {
+            expect(r.url.path, '/api/ai/status');
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'enabled': true,
+                  'motif_vision': true,
+                  'skin_tone_vision': true,
+                  'provider': 'gemini',
+                },
+              }),
+              200,
+            );
+          }
+          expect(
+            r.url.path,
+            isSkin ? '/api/ai/scan-skin-tone' : '/api/ai/scan-motif',
+          );
+          expect(r.headers.containsKey('Authorization'), isTrue);
+          expect(r.body, contains('name="consent_to_provider"'));
+          expect(r.body, contains('gemini'));
+          expect(r.body.contains('name="skin_area_only"'), isSkin);
+          expect(r.body, contains('name="image"'));
+          return http.Response(jsonEncode(isSkin ? skin : motif), 200);
+        }),
+      );
+      addTearDown(api.close);
+      final provider = await api.provider(kind);
+      final result = await api.analyze(
+        kind: kind,
+        provider: provider,
+        bytes: Uint8List.fromList([1, 2, 3]),
+        accessToken: 'fixture',
+      );
+      expect(result.name, isSkin ? 'Sedang' : 'Kapal');
+    });
+    test('high uncertainty blocks ${kind.name} history', () {
+      expect(
+        () => ScanRecord.fromAnalysis(kind, {
+          ...(kind == ScanKind.motif ? motif : skin),
+          'uncertainty': 'high',
+        }),
+        throwsA(isA<ScanFailure>()),
+      );
+    });
+  }
+  test('poor lighting and missing skin require a retake', () {
+    for (final field in [
+      {'lighting_quality': 'underexposed'},
+      {'lighting_quality': 'overexposed'},
+      {'lighting_quality': 'color_cast'},
+      {'analysis_status': 'no_skin'},
+    ]) {
+      expect(
+        () => ScanRecord.fromAnalysis(ScanKind.skintone, {...skin, ...field}),
+        throwsA(isA<ScanFailure>()),
+      );
+    }
+  });
   final records = [
     ScanRecord.fromAnalysis(ScanKind.motif, motif),
     ScanRecord.fromAnalysis(ScanKind.skintone, skin),

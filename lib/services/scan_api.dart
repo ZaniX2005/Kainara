@@ -36,6 +36,9 @@ class ScanApi {
     required Uint8List bytes,
     required String accessToken,
   }) async {
+    if (accessToken.trim().isEmpty) {
+      throw const ScanFailure('Silakan masuk kembali.');
+    }
     if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
       throw const ScanFailure('Pilih foto berukuran maksimal 5 MB.');
     }
@@ -56,6 +59,10 @@ class ScanApi {
         .timeout(const Duration(seconds: 75));
     if (response.statusCode != 200) {
       throw ScanFailure(switch (response.statusCode) {
+        400 => 'Periksa persetujuan dan pilih ulang foto.',
+        502 => 'Respons AI tidak dapat dibaca. Silakan coba lagi.',
+        503 => 'Layanan AI atau katalog belum tersedia. Coba lagi nanti.',
+        504 => 'Analisis terlalu lama. Silakan coba lagi.',
         401 => 'Sesi berakhir. Silakan masuk lagi.',
         413 => 'Ukuran foto maksimal 5 MB.',
         415 => 'Gunakan foto JPEG, PNG, atau WebP.',

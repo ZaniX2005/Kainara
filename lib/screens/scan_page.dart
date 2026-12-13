@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -73,9 +74,14 @@ class _ScanPageState extends State<ScanPage> {
         source: source,
         preferredCameraDevice: _cam,
         maxWidth: 1600,
+        maxHeight: 1600,
+        requestFullMetadata: false,
         imageQuality: 85,
       );
       if (file == null || !current()) return;
+      if (await file.length() > 5 * 1024 * 1024) {
+        throw const ScanFailure('Pilih foto berukuran maksimal 5 MB.');
+      }
       final bytes = await file.readAsBytes();
       if (!mounted || !current()) return;
       setState(() {
@@ -131,9 +137,14 @@ class _ScanPageState extends State<ScanPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              error is ScanFailure ? error.message : 'Pemindaian gagal. Periksa izin kamera dan koneksi internet.',
-            ),
+            content: Text(switch (error) {
+              ScanFailure() => error.message,
+              TimeoutException() =>
+                'Waktu tunggu habis. Periksa koneksi lalu coba lagi.',
+              FormatException() => 'Respons layanan scan tidak dapat dibaca.',
+              _ =>
+                'Pemindaian gagal. Periksa izin kamera dan koneksi internet.',
+            }),
           ),
         );
       }
@@ -278,7 +289,12 @@ class _ScanPageState extends State<ScanPage> {
                               ),
                             ),
                           )
-                  : Image.memory(_bytes!, fit: BoxFit.cover),
+                  : Image.memory(
+                      _bytes!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Center(child: Text('Foto tidak dapat dibuka')),
+                    ),
               if (_analyzing) const ColoredBox(color: Color(0x73000000)),
               Positioned.fill(child: CustomPaint(painter: _CornerPainter())),
               if (_analyzing)
