@@ -1,4 +1,4 @@
-package com.example.kainara
+package id.my.kainara
 
 import io.flutter.embedding.android.FlutterActivity
 

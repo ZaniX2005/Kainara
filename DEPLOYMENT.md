@@ -93,3 +93,36 @@ The backend API is deployed and verified over HTTPS. Full mobile production
 readiness remains open: signed release APK/AAB, approved Android application
 ID, authenticated profile/RLS tests, physical-device testing, and validated AI
 model outputs.
+
+## Android preview releases
+
+Pushing a `v*` tag runs `.github/workflows/android-release.yml`. The workflow
+builds a signed Android APK and publishes it as a GitHub prerelease. It requires
+these repository variables:
+
+- `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: public client configuration.
+
+It also requires these GitHub Actions secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: base64 encoding of the upload keystore.
+- `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+
+Create an upload keystore locally outside the repository. In PowerShell, run:
+
+```powershell
+$releaseKeyDir = Join-Path $env:LOCALAPPDATA 'KAINARA\android-release'
+New-Item -ItemType Directory -Force -Path $releaseKeyDir | Out-Null
+$releaseKeyPath = Join-Path $releaseKeyDir 'kainara-upload.jks'
+keytool -genkeypair -v -keystore $releaseKeyPath -keyalg RSA -keysize 4096 -validity 10000 -alias kainara
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($releaseKeyPath)) | Set-Clipboard
+```
+
+Let `keytool` prompt for passwords; do not put passwords in shell arguments.
+Add the clipboard content as `ANDROID_KEYSTORE_BASE64`, and enter the prompted
+store password, alias `kainara`, and key password as the remaining Actions
+secrets. Keep a separate secure backup of the keystore.
+
+The Android application ID is fixed to `id.my.kainara`. Use the same signing
+key for every update. The workflow refuses missing signing configuration.
+Do not create the first release tag until the GitHub variables and secrets are
+set and a signed release build has succeeded.

@@ -20,7 +20,7 @@ the available Flutter API integration checks; it does not certify production.
 | High | Shipped motif model has not completed actual inference validation | Windows runtime is missing the TFLite native library; the current emulator run has not verified a valid prediction |
 | High | Skin Tone model cannot yet produce a trusted user-facing class | Model asset/preprocessing are verified, but Android output fails Softmax validation and class-index labels are missing |
 | High | Android release signing is not configured | Gradle now requires protected release signing environment variables and will not fall back to the debug key |
-| High | Flutter release API define not yet packaged | Debug APK uses `https://api.kainara.my.id`; signed release artifact still awaits signing and package ID decisions |
+| High | Flutter release API define not yet packaged | Android application ID is fixed to `id.my.kainara`; signed release artifact still awaits signing |
 | Resolved | Production API DNS/HTTPS deployment | Authoritative/public DNS points to VPS; HTTPS, redirect, Certbot timer, renewal dry-run, and daily expiry check verified |
 | Medium | Debug APK includes a large local model asset | Latest final-ID debug build is 326,884,678 bytes; measure optimized release packaging after signing is fixed |
 | Medium | SQL schema, migrations, indexes, backup/retention, and RLS definitions are absent | Open |
@@ -57,5 +57,4 @@ Production readiness cannot be claimed until RLS and cross-user access are
 verified, OTP is received in a test mailbox, dependency scanning is performed,
 and VPS TLS, valid-account RLS checks, and rollback/
 monitoring controls are reviewed. Flutter release signing, final signed APK/AAB,
-application ID approval, production API URL, and physical device verification
-are outstanding.
+and physical device verification remain outstanding.

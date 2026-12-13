@@ -4,8 +4,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val kainaraApplicationId = "id.my.kainara"
+val releaseKeystorePath = providers.environmentVariable("KAINARA_ANDROID_KEYSTORE_PATH").orNull
+val releaseKeystorePassword = providers.environmentVariable("KAINARA_ANDROID_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("KAINARA_ANDROID_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("KAINARA_ANDROID_KEY_PASSWORD").orNull
+
 android {
-    namespace = "com.example.kainara"
+    namespace = "id.my.kainara"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +22,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.kainara"
+        applicationId = kainaraApplicationId
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +35,38 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                storeFile = file(releaseKeystorePath)
+            }
+            storePassword = releaseKeystorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+// Keep debug builds convenient, but refuse an installable release that uses
+// placeholder identity or falls back to Android's debug signing key.
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        doFirst {
+            val missing = buildList {
+                if (releaseKeystorePath.isNullOrBlank()) add("KAINARA_ANDROID_KEYSTORE_PATH")
+                if (releaseKeystorePassword.isNullOrBlank()) add("KAINARA_ANDROID_KEYSTORE_PASSWORD")
+                if (releaseKeyAlias.isNullOrBlank()) add("KAINARA_ANDROID_KEY_ALIAS")
+                if (releaseKeyPassword.isNullOrBlank()) add("KAINARA_ANDROID_KEY_PASSWORD")
+            }
+            if (missing.isNotEmpty()) {
+                throw GradleException("Release build configuration missing: ${missing.joinToString()}")
+            }
         }
     }
 }
