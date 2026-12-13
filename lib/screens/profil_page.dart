@@ -1,3 +1,4 @@
+import '../widgets/skin_profile_tile.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
@@ -612,6 +613,8 @@ class ProfilPage extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
+                    const SizedBox(height: 18),
+                    const SkinProfileTile(),
                     const SizedBox(height: 18),
                     _field(
                       Icons.settings_outlined,

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -173,6 +175,52 @@ class ScanHistory {
         records[record.id] = record;
       }
       if (page.length < size) return records.values.toList();
+    }
+  }
+}
+
+class SkinProfile {
+  SkinProfile(this.client) : _account = (() => client.auth.currentUser?.id);
+  @visibleForTesting
+  SkinProfile.test(this.client, this._account);
+  final SupabaseClient client;
+  final String? Function() _account;
+  static const _timeout = Duration(seconds: 12);
+  static const field = 'skintone_terakhir';
+
+  void _check(String owner) {
+    if (owner.isEmpty || _account() != owner) {
+      throw const ScanFailure('Sesi berubah. Silakan masuk kembali.');
+    }
+  }
+
+  Future<String?> read(String owner) async {
+    _check(owner);
+    final row = await client
+        .from('profiles')
+        .select(field)
+        .eq('id', owner)
+        .single()
+        .timeout(_timeout);
+    _check(owner);
+    if (!row.containsKey(field)) {
+      throw const ScanFailure('Profil belum tersedia.');
+    }
+    return row[field] as String?;
+  }
+
+  Future<void> save(String owner, String id) async {
+    if (id.isEmpty) throw const ScanFailure('Pilih warna terlebih dahulu.');
+    final previous = await read(owner);
+    if (previous == id) return;
+    _check(owner);
+    final query = client.from('profiles').update({field: id}).eq('id', owner);
+    final guarded = previous == null
+        ? query.isFilter(field, null)
+        : query.eq(field, previous);
+    await guarded.timeout(_timeout);
+    if (await read(owner) != id) {
+      throw const ScanFailure('Pilihan belum terverifikasi di profil.');
     }
   }
 }

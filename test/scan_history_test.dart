@@ -38,6 +38,59 @@ void main() {
     expect(error.message, contains('harian'));
     expect(error.seconds, 89000);
   });
+  test(
+    'profile write is owner scoped, verified and does not duplicate scans',
+    () async {
+      String? value;
+      var caller = 'owner';
+      var writes = 0;
+      bool ignore = false;
+      final client = SupabaseClient(
+        'https://example.invalid',
+        'test',
+        httpClient: MockClient((r) async {
+          expect(r.url.path, '/rest/v1/profiles');
+          expect(r.url.queryParameters['id'], 'eq.owner');
+          if (r.method == 'PATCH') {
+            writes++;
+            expect(
+              r.url.queryParameters['skintone_terakhir'],
+              value == null ? 'is.null' : 'eq.$value',
+            );
+            final data = jsonDecode(r.body) as Map;
+            expect(data.keys.single, 'skintone_terakhir');
+            if (!ignore) value = data.values.single as String;
+            return http.Response('', 204, request: r);
+          }
+          final row = {'skintone_terakhir': value};
+          return http.Response(
+            jsonEncode(row),
+            200,
+            request: r,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final service = SkinProfile.test(client, () => caller);
+      await service.save('owner', 'tone-a');
+      await service.save('owner', 'tone-a');
+      expect(writes, 1);
+      await service.save('owner', 'tone-b');
+      expect(value, 'tone-b');
+      ignore = true;
+      await expectLater(
+        service.save('owner', 'tone-c'),
+        throwsA(isA<ScanFailure>()),
+      );
+      caller = 'different';
+      await expectLater(
+        service.save('owner', 'tone-d'),
+        throwsA(isA<ScanFailure>()),
+      );
+      expect(writes, 3);
+    },
+  );
   final motif = {
     'status': 'success',
     'classification_status': 'identified',

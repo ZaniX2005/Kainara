@@ -8,15 +8,21 @@ class SkinChoiceDialog extends StatefulWidget {
     super.key,
     required this.options,
     required this.estimate,
+    this.forProfile = false,
+    this.initialId,
   });
   final List<SkinChoice> options;
   final String estimate;
+  final bool forProfile;
+  final String? initialId;
   @override
   State<SkinChoiceDialog> createState() => _SkinChoiceDialogState();
 }
 
 class _SkinChoiceDialogState extends State<SkinChoiceDialog> {
-  SkinChoice? selected;
+  late SkinChoice? selected = widget.options
+      .where((o) => o.id == widget.initialId)
+      .firstOrNull;
   @override
   Widget build(BuildContext context) => AlertDialog(
     backgroundColor: AppColors.page,
@@ -26,16 +32,19 @@ class _SkinChoiceDialogState extends State<SkinChoiceDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'Perkiraan AI: ${widget.estimate}',
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: AppColors.maroon,
+          if (widget.estimate.isNotEmpty)
+            Text(
+              'Perkiraan AI: ${widget.estimate}',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.maroon,
+              ),
             ),
-          ),
           const SizedBox(height: 8),
-          const Text(
-            'Pilih warna yang paling sesuai. Pilihan terakhir disimpan di profil dan dihitung dalam statistik admin. Jika dilewati, hanya riwayat yang bertambah dan pilihan sebelumnya tetap berlaku.',
+          Text(
+            widget.forProfile
+                ? 'Pilihan ini menggantikan warna di profil dan dihitung dalam statistik admin. Riwayat scan tetap sama.'
+                : 'Pilih warna yang paling sesuai. Pilihan terakhir disimpan di profil dan dihitung dalam statistik admin. Jika dilewati, hanya riwayat yang bertambah dan pilihan sebelumnya tetap berlaku.',
           ),
           const SizedBox(height: 12),
           for (final option in widget.options)
@@ -61,13 +70,13 @@ class _SkinChoiceDialogState extends State<SkinChoiceDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Lewati'),
+        child: Text(widget.forProfile ? 'Batal' : 'Lewati'),
       ),
       FilledButton(
         onPressed: selected == null
             ? null
             : () => Navigator.pop(context, selected),
-        child: const Text('Simpan pilihan'),
+        child: Text(widget.forProfile ? 'Simpan di profil' : 'Simpan pilihan'),
       ),
     ],
   );

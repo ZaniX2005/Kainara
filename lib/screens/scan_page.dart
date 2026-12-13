@@ -177,8 +177,22 @@ class _ScanPageState extends State<ScanPage> {
           }
         }
       }
+      bool? profileSaved;
+      if (result.skinId != null && current()) {
+        try {
+          await SkinProfile(client).save(owner, result.skinId!);
+          profileSaved = true;
+        } catch (_) {
+          profileSaved = false;
+        }
+      }
       if (mounted && current()) {
-        await showScanSummary(context, result, justSaved: true);
+        await showScanSummary(
+          context,
+          result,
+          justSaved: true,
+          profileSaved: profileSaved,
+        );
       }
     } on ScanLimit catch (limit) {
       final owner = Supabase.instance.client.auth.currentUser?.id;

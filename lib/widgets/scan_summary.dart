@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/scan_record.dart';
+import 'skin_profile_tile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 
@@ -9,6 +10,7 @@ Future<void> showScanSummary(
   BuildContext context,
   ScanRecord record, {
   bool justSaved = false,
+  bool? profileSaved,
 }) async {
   final isSkin = record.kind == ScanKind.skintone;
   final selected = await showModalBottomSheet<String>(
@@ -56,6 +58,13 @@ Future<void> showScanSummary(
                 padding: EdgeInsets.only(top: 12),
                 child: Text('Tersimpan di Riwayat'),
               ),
+            if (profileSaved == true)
+              const Text('Warna kulit tersimpan di profil.'),
+            if (profileSaved == false)
+              const Text(
+                'Riwayat tersimpan, tetapi warna di profil belum terverifikasi. Coba simpan di bawah.',
+              ),
+            if (isSkin && profileSaved != true) SkinProfileTile(record: record),
             if (!isSkin && record.motifId != null)
               FilledButton(
                 onPressed: () => Navigator.pop(sheet, record.motifId),
