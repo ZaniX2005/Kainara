@@ -27,6 +27,8 @@ Future<void> showScanSummary(
               style: AppText.sans(13, color: AppColors.maroon),
             ),
             Text(record.name, style: AppText.serif(26, color: AppColors.dark)),
+            if (record.skinLabel.isNotEmpty)
+              Text('Pilihan kamu: ${record.skinLabel}'),
             if (record.detail.isNotEmpty) Text(record.detail),
             if (record.note.isNotEmpty)
               Padding(

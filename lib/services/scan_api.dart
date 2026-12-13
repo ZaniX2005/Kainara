@@ -125,7 +125,16 @@ class ScanHistory {
   final SupabaseClient client;
   static const _timeout = Duration(seconds: 15);
   static const _columns =
-      'id,tipe,motif_id,hasil,created_at,motif:motifs(nama,gambar_url)';
+      'id,tipe,motif_id,skintone_id,hasil,created_at,motif:motifs(nama,gambar_url)';
+
+  Future<List<SkinChoice>> palette() async {
+    final rows = await client
+        .from('skintones')
+        .select('id,nama,hex_color')
+        .order('nama')
+        .timeout(_timeout);
+    return SkinChoice.palette(rows);
+  }
 
   Future<void> save(String owner, ScanRecord record) async {
     try {

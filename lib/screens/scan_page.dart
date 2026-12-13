@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../models/scan_record.dart';
 import '../services/scan_api.dart';
 import '../widgets/scan_summary.dart';
+import '../widgets/skin_choice_dialog.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/asset_img.dart';
@@ -110,7 +111,7 @@ class _ScanPageState extends State<ScanPage> {
       });
       final provider = await api.provider(kind);
       if (!current() || !await _confirm(kind, provider) || !current()) return;
-      final result = await api.analyze(
+      var result = await api.analyze(
         kind: kind,
         provider: provider,
         bytes: bytes,
@@ -118,6 +119,32 @@ class _ScanPageState extends State<ScanPage> {
       );
       if (client.auth.currentUser?.id != owner) return;
       final history = ScanHistory(client);
+      if (kind == ScanKind.skintone && mounted) {
+        List<SkinChoice> options;
+        try {
+          options = await history.palette();
+        } catch (_) {
+          options = const [];
+        }
+        if (client.auth.currentUser?.id != owner) return;
+        if (mounted && options.isNotEmpty) {
+          final choice = await showDialog<SkinChoice>(
+            context: context,
+            builder: (_) =>
+                SkinChoiceDialog(options: options, estimate: result.name),
+          );
+          if (client.auth.currentUser?.id != owner) return;
+          if (choice != null) result = result.confirmSkin(choice);
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Palet tidak tersedia. Hasil hanya disimpan di riwayat.',
+              ),
+            ),
+          );
+        }
+      }
       while (true) {
         try {
           await history.save(owner, result);

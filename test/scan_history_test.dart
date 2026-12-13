@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:kainara/models/scan_record.dart';
 import 'package:kainara/screens/riwayat_page.dart';
+import 'package:kainara/widgets/skin_choice_dialog.dart';
 import 'package:kainara/services/scan_api.dart';
 
 void main() {
@@ -173,6 +174,62 @@ void main() {
       expect(loaded.map((e) => e.id), records.map((e) => e.id));
     },
   );
+  final palette = SkinChoice.palette([
+    {'id': 'tone-1', 'nama': 'Sawo Muda', 'hex_color': '#D9A877'},
+    {'id': 'bad', 'nama': 'Invalid', 'hex_color': '#xyz'},
+  ]);
+  test('only confirmed skin scans link to the admin palette', () {
+    expect(records.last.toRow('owner'), isNot(contains('skintone_id')));
+    expect(() => records.first.confirmSkin(palette.single), throwsStateError);
+    final confirmed = records.last.confirmSkin(palette.single);
+    final row = confirmed.toRow('owner');
+    expect(row['user_id'], 'owner');
+    expect(row['skintone_id'], 'tone-1');
+    expect(row['id'], records.last.id);
+    final restored = ScanRecord.fromRow(row);
+    expect(restored.skinLabel, 'Sawo Muda');
+    expect(restored.name, records.last.name);
+    expect(restored.skinId, 'tone-1');
+  });
+  testWidgets('skin choice requires explicit selection and can be skipped', (
+    tester,
+  ) async {
+    SkinChoice? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                selected = await showDialog<SkinChoice>(
+                  context: context,
+                  builder: (_) =>
+                      SkinChoiceDialog(options: palette, estimate: 'Sedang'),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('Sawo Muda'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan pilihan'));
+    await tester.pumpAndSettle();
+    expect(selected?.id, 'tone-1');
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    expect(selected, isNull);
+  });
   test('missing timestamp does not hide older scans', () {
     final row = records.first.toRow('owner');
     final restored = ScanRecord.fromRow(row);

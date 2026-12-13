@@ -7,6 +7,34 @@ class ScanFailure implements Exception {
   final String message;
 }
 
+class SkinChoice {
+  final String id, name;
+  final int color;
+  const SkinChoice(this.id, this.name, this.color);
+
+  static List<SkinChoice> palette(List<Map<String, dynamic>> rows) {
+    final options = <SkinChoice>[];
+    for (final row in rows) {
+      final id = row['id'], name = row['nama'], hex = row['hex_color'];
+      if (id is String &&
+          id.isNotEmpty &&
+          name is String &&
+          name.trim().isNotEmpty &&
+          hex is String &&
+          RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(hex)) {
+        options.add(
+          SkinChoice(
+            id,
+            name.trim(),
+            0xff000000 | int.parse(hex.substring(1), radix: 16),
+          ),
+        );
+      }
+    }
+    return options;
+  }
+}
+
 class ScanRecord {
   const ScanRecord({
     required this.id,
@@ -16,12 +44,34 @@ class ScanRecord {
     required this.note,
     required this.colors,
     this.motifId,
+    this.skinId,
+    this.skinLabel = '',
     this.image = '',
     this.createdAt,
     this.recommendations = const {},
   });
   final String id, name, detail, note, image;
-  final String? motifId;
+  final String? motifId, skinId;
+  final String skinLabel;
+
+  ScanRecord confirmSkin(SkinChoice choice) {
+    if (kind != ScanKind.skintone) {
+      throw StateError('Pilihan warna hanya untuk scan kulit.');
+    }
+    return ScanRecord(
+      id: id,
+      kind: kind,
+      name: name,
+      detail: detail,
+      note: note,
+      colors: colors,
+      recommendations: recommendations,
+      createdAt: createdAt,
+      skinId: choice.id,
+      skinLabel: choice.name,
+    );
+  }
+
   final DateTime? createdAt;
   final ScanKind kind;
   final List<String> colors;
@@ -127,7 +177,10 @@ class ScanRecord {
     'user_id': userId,
     'tipe': kind.name,
     if (motifId != null) 'motif_id': motifId,
+    if (kind == ScanKind.skintone && skinId != null) 'skintone_id': skinId,
     'hasil': {
+      if (kind == ScanKind.skintone && skinLabel.isNotEmpty)
+        'warna_pilihan': skinLabel,
       'nama': name,
       'detail': detail,
       'catatan': note,
@@ -153,6 +206,8 @@ class ScanRecord {
       kind: kind,
       createdAt: DateTime.tryParse(_text(row['created_at']))?.toLocal(),
       motifId: row['motif_id'] as String?,
+      skinId: row['skintone_id'] as String?,
+      skinLabel: _text(result['warna_pilihan']),
       name: name.isNotEmpty
           ? name
           : _text(motif['nama']).isNotEmpty
@@ -174,6 +229,7 @@ class ScanRecord {
     name,
     detail,
     note,
+    skinLabel,
     ...colors,
     ...recommendations.values,
   ].join(' ').toLowerCase().contains(query.trim().toLowerCase());
