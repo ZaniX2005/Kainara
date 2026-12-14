@@ -105,7 +105,9 @@ these repository variables:
 It also requires these GitHub Actions secrets:
 
 - `ANDROID_KEYSTORE_BASE64`: base64 encoding of the upload keystore.
-- `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+- `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (`kainara`).
+- `ANDROID_KEY_PASSWORD` only if the key password differs from the keystore
+  password; otherwise the workflow reuses the keystore password.
 
 Create an upload keystore locally outside the repository. In PowerShell, run:
 
@@ -119,8 +121,9 @@ keytool -genkeypair -v -keystore $releaseKeyPath -keyalg RSA -keysize 4096 -vali
 
 Let `keytool` prompt for passwords; do not put passwords in shell arguments.
 Add the clipboard content as `ANDROID_KEYSTORE_BASE64`, and enter the prompted
-store password, alias `kainara`, and key password as the remaining Actions
-secrets. Keep a separate secure backup of the keystore.
+store password and alias `kainara` as Actions secrets. If you entered a
+different key password, also add it as `ANDROID_KEY_PASSWORD`. Keep a separate
+secure backup of the keystore.
 
 The Android application ID is fixed to `id.my.kainara`. Use the same signing
 key for every update. The workflow refuses missing signing configuration.

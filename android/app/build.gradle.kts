@@ -8,7 +8,10 @@ val kainaraApplicationId = "id.my.kainara"
 val releaseKeystorePath = providers.environmentVariable("KAINARA_ANDROID_KEYSTORE_PATH").orNull
 val releaseKeystorePassword = providers.environmentVariable("KAINARA_ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("KAINARA_ANDROID_KEY_ALIAS").orNull
-val releaseKeyPassword = providers.environmentVariable("KAINARA_ANDROID_KEY_PASSWORD").orNull
+val releaseKeyPassword = providers.environmentVariable("KAINARA_ANDROID_KEY_PASSWORD")
+    .orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: releaseKeystorePassword
 
 android {
     namespace = "id.my.kainara"
@@ -53,8 +56,7 @@ android {
     }
 }
 
-// Keep debug builds convenient, but refuse an installable release that uses
-// placeholder identity or falls back to Android's debug signing key.
+// Keep debug builds convenient, but refuse release builds without signing data.
 tasks.configureEach {
     if (name == "preReleaseBuild") {
         doFirst {
